@@ -105,7 +105,7 @@ export default function LoginScreen({
 
   return (
     <div
-      className="min-h-screen bg-[#090604] flex items-center justify-center py-4 md:py-6 lg:py-8 px-3 sm:px-6 md:px-[2cm] select-none font-sans relative overflow-hidden"
+      className="min-h-screen bg-[#090604] flex items-center justify-center p-4 sm:p-6 md:p-[2cm] select-none font-sans relative overflow-hidden"
       style={{
         backgroundImage: "url(/assets/aistudio/image_4db71a92.png)",
         backgroundRepeat: "repeat",
@@ -115,7 +115,7 @@ export default function LoginScreen({
       }}
     >
       <div className="fixed inset-0 bg-black/25 pointer-events-none z-0" />
-      <div className="bg-white w-full rounded-3xl md:rounded-[28px] shadow-2xl shadow-black/50 border border-amber-300/35 flex flex-col md:flex-row overflow-hidden relative z-10 md:min-h-[580px]">
+      <div className="bg-white w-full rounded-3xl md:rounded-[28px] shadow-2xl shadow-black/50 border border-amber-300/35 flex flex-col md:flex-row overflow-hidden relative z-10 md:min-h-[calc(100vh-4cm)]">
         {/* LEFT PANEL: Strict Google Authentication */}
         <div className="w-full md:w-[48%] p-6 md:p-8 lg:p-9 flex flex-col justify-between bg-white">
           {/* Top Row */}
