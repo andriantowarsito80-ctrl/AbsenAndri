@@ -7,6 +7,10 @@
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
+body {
+  background-color: #c6c9d1;
+}
+
 /* Custom scrolling scrollbars styling */
 ::-webkit-scrollbar {
   width: 8px;

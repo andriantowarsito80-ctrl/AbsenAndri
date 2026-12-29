@@ -3,6 +3,32 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+export type UserRole = "admin" | "petugas";
+
+export interface AuthorizedUser {
+  email: string; // Lowercase Google email (matches document ID)
+  nama: string;
+  role: UserRole;
+  active: boolean;
+  addedBy?: string;
+  createdAt?: string;
+  updatedAt?: string;
+  lastLoginAt?: string;
+  photoURL?: string;
+}
+
+export interface AuditLog {
+  id?: string;
+  actorUid: string;
+  actorEmail: string;
+  actorName: string;
+  actorRole: UserRole;
+  action: string;
+  details: string;
+  createdAt: string; // Local ISO-like timestamp for easy display
+  timestamp?: unknown; // Firestore serverTimestamp
+}
+
 export interface HolidayRange {
   id: string;
   startDate: string; // YYYY-MM-DD

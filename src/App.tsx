@@ -4,14 +4,20 @@
  */
 
 import React, { useState, useEffect, useRef } from "react";
-import { SchoolProfile, Student, AttendanceRecord } from "./types";
+import { SchoolProfile, Student, AttendanceRecord, AuthorizedUser, UserRole } from "./types";
 import { INITIAL_SCHOOL_PROFILE, INITIAL_STUDENTS, generateInitialAttendance } from "./initialData";
 import { calculateLateness, isWeekend, getHolidayLabel, formatIndonesianDate } from "./utils/dateUtils";
 import { safeStorage } from "./utils/storage";
 
-// Import Firebase and Firestore Sync helpers
+// Import Firebase Auth and Firestore Sync helpers
 import { 
   db,
+  auth,
+  onAuthStateChanged,
+  signOutGoogle,
+  resolveUserAccess,
+  logAuditEvent,
+  User,
   syncStudentToFirestore,
   deleteStudentFromFirestore,
   syncBulkStudentsToFirestore,
@@ -26,7 +32,7 @@ import {
   syncSchoolProfileToFirestore,
   isStudentsCollectionEmpty
 } from "./utils/firebase";
-import { onSnapshot, collection, doc } from "firebase/firestore";
+import { onSnapshot, collection, doc, query, limit, orderBy } from "firebase/firestore";
 
 // Import modular pages/tabs
 import DashboardTab from "./components/DashboardTab";
@@ -40,11 +46,14 @@ import ScannerTab from "./components/ScannerTab";
 import LoginScreen from "./components/LoginScreen";
 import { PWAInstallButton } from "./components/PWAInstallButton";
 import KartuQRTab from "./components/KartuQRTab";
+import { MagneticButton, SpotlightCard } from "./components/InteractiveFX";
 
 // Icon imports
 import { 
-  School, LayoutDashboard, Users, Clock, FileSpreadsheet, Scale, Settings, Camera, Menu, X, CheckSquare, Bell, Volume2, Sparkles, RefreshCw, CalendarCheck, IdCard
+  School, LayoutDashboard, Users, Clock, FileSpreadsheet, Scale, Settings, Camera, Menu, X, CheckSquare, Bell, Volume2, CalendarCheck, IdCard, ShieldCheck, UserCheck
 } from "lucide-react";
+
+const PETUGAS_ALLOWED_TAB_IDS = [0, 7, 2]; // Dashboard, Scanner Kamera, Live Report
 
 export default function App() {
   // 1. Core States powered by localStorage persistence
@@ -100,17 +109,37 @@ export default function App() {
     return (safeStorage.getItem("absensi_bg_type") as any) || "color";
   });
   const [bgColor, setBgColor] = useState(() => {
-    return safeStorage.getItem("absensi_bg_color") || "bg-gradient-to-tr from-slate-50 via-blue-50/20 to-slate-100/50";
+    const saved = safeStorage.getItem("absensi_bg_color");
+    if (!saved || saved === "bg-gradient-to-tr from-slate-50 via-blue-50/20 to-slate-100/50") {
+      return "bg-[#c6c9d1]";
+    }
+    return saved;
   });
   const [bgImage, setBgImage] = useState<string | null>(() => {
     return safeStorage.getItem("absensi_bg_image") || null;
   });
 
-  // UI Control states
+  // UI Control & Strict Google Auth RBAC States
   const [activeTab, setActiveTab] = useState(0);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-  const [isLoggedIn, setIsLoggedIn] = useState(() => safeStorage.getItem("attendance_admin_logged") === "true");
   const [showLogoutModal, setShowLogoutModal] = useState(false);
+  const [authReady, setAuthReady] = useState(false);
+  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [userRole, setUserRole] = useState<UserRole | null>(null);
+  const [authorizedProfile, setAuthorizedProfile] = useState<AuthorizedUser | null>(null);
+  const [deniedReason, setDeniedReason] = useState<"unverified" | "not_registered" | "inactive" | "error" | null>(null);
+  const [verifyingAuth, setVerifyingAuth] = useState(false);
+  const [isSigningOut, setIsSigningOut] = useState(false);
+  const hasPlayedWelcomeRef = useRef(false);
+  const pendingWritesRef = useRef<Set<Promise<void>>>(new Set());
+  const studentsRef = useRef<Student[]>(students);
+  const recordsRef = useRef<AttendanceRecord[]>(records);
+  const profileRef = useRef<SchoolProfile>(profile);
+  const userRoleRef = useRef<UserRole | null>(userRole);
+  const authorizedProfileRef = useRef<AuthorizedUser | null>(authorizedProfile);
+  const currentUserRef = useRef<User | null>(currentUser);
+  const isOnlineRef = useRef<boolean>(true);
+
   const [adminName, setAdminName] = useState(() => {
     return safeStorage.getItem("absensi_admin_name") || "Andrianto Warsito, S.Kom.";
   });
@@ -150,6 +179,15 @@ export default function App() {
     safeStorage.removeItem("absensi_quota_exceeded");
   };
 
+  // Keep latest refs synced for camera/USB scanner callbacks to prevent stale closures
+  useEffect(() => { studentsRef.current = students; }, [students]);
+  useEffect(() => { recordsRef.current = records; }, [records]);
+  useEffect(() => { profileRef.current = profile; }, [profile]);
+  useEffect(() => { userRoleRef.current = userRole; }, [userRole]);
+  useEffect(() => { authorizedProfileRef.current = authorizedProfile; }, [authorizedProfile]);
+  useEffect(() => { currentUserRef.current = currentUser; }, [currentUser]);
+  useEffect(() => { isOnlineRef.current = isOnline; }, [isOnline]);
+
   useEffect(() => {
     const handleOnline = () => setIsOnline(true);
     const handleOffline = () => setIsOnline(false);
@@ -163,11 +201,74 @@ export default function App() {
     };
   }, []);
 
-  // 1b. Real-time Firebase Firestore Sync Listeners
+  // 1a. Strict Google Authentication & RBAC Gate
   useEffect(() => {
+    const unsubscribeAuth = onAuthStateChanged(auth, async (user) => {
+      if (!user) {
+        setCurrentUser(null);
+        setUserRole(null);
+        setAuthorizedProfile(null);
+        setDeniedReason(null);
+        setActiveTab(0);
+        setIsSidebarOpen(false);
+        setVerifyingAuth(false);
+        setAuthReady(true);
+        hasPlayedWelcomeRef.current = false;
+        return;
+      }
+
+      setVerifyingAuth(true);
+      setCurrentUser(user);
+      const access = await resolveUserAccess(user);
+
+      if (access.authorized && access.role) {
+        setUserRole(access.role);
+        setAuthorizedProfile(access.profile);
+        setDeniedReason(null);
+
+        if (!hasPlayedWelcomeRef.current) {
+          hasPlayedWelcomeRef.current = true;
+          setActiveTab(0);
+          setIsSidebarOpen(false);
+          logAuditEvent(
+            access.role,
+            "LOGIN",
+            `Berhasil masuk menggunakan Akun Google terverifikasi (${access.role === "admin" ? "Administrator" : "Petugas Piket"}).`,
+            access.profile?.nama || user.displayName || undefined
+          );
+          playWelcomeSpeech();
+        } else if (access.role === "petugas") {
+          setActiveTab((prev) => (PETUGAS_ALLOWED_TAB_IDS.includes(prev) ? prev : 0));
+        }
+      } else {
+        setUserRole(null);
+        setAuthorizedProfile(null);
+        setDeniedReason(access.reason || "not_registered");
+        hasPlayedWelcomeRef.current = false;
+      }
+
+      setVerifyingAuth(false);
+      setAuthReady(true);
+    });
+
+    return () => unsubscribeAuth();
+  }, []);
+
+  // Enforce menu restriction whenever role or activeTab changes
+  useEffect(() => {
+    if (userRole === "petugas" && !PETUGAS_ALLOWED_TAB_IDS.includes(activeTab)) {
+      setActiveTab(0);
+    }
+  }, [userRole, activeTab]);
+
+  // 1b. Real-time Firebase Firestore Sync Listeners (strictly gated on verified authorized login)
+  useEffect(() => {
+    if (!authReady || !currentUser || !userRole) return;
+
     setIsSyncing(true);
-    // Listen to students collection
-    const unsubscribeStudents = onSnapshot(collection(db, "students"), (snapshot) => {
+    // Listen to students collection (bounded)
+    const studentsQuery = query(collection(db, "students"), limit(5000));
+    const unsubscribeStudents = onSnapshot(studentsQuery, (snapshot) => {
       const studentsList: Student[] = [];
       snapshot.forEach((docSnap) => {
         studentsList.push(docSnap.data() as Student);
@@ -176,7 +277,6 @@ export default function App() {
         setStudents(studentsList);
         safeStorage.setItem("absensi_students", JSON.stringify(studentsList));
       } else {
-        // If empty because user cleared it or it is a fresh DB, update local state
         setStudents([]);
         safeStorage.setItem("absensi_students", JSON.stringify([]));
       }
@@ -192,20 +292,19 @@ export default function App() {
       setIsSyncing(false);
     });
 
-    // Listen to records collection
-    const unsubscribeRecords = onSnapshot(collection(db, "records"), (snapshot) => {
+    // Listen to records collection (latest 5000 sorted descending so new scans are never cut off)
+    const recordsQuery = query(collection(db, "records"), orderBy("waktuAbsensi", "desc"), limit(5000));
+    const unsubscribeRecords = onSnapshot(recordsQuery, (snapshot) => {
       const recordsList: AttendanceRecord[] = [];
       snapshot.forEach((docSnap) => {
         recordsList.push(docSnap.data() as AttendanceRecord);
       });
-      // Sort records descending by time
       recordsList.sort((a, b) => b.waktuAbsensi.localeCompare(a.waktuAbsensi));
-      
+
       if (!snapshot.empty) {
         setRecords(recordsList);
         safeStorage.setItem("absensi_records", JSON.stringify(recordsList));
       } else {
-        // If empty because user cleared it or it is a fresh DB, update local state
         setRecords([]);
         safeStorage.setItem("absensi_records", JSON.stringify([]));
       }
@@ -216,6 +315,13 @@ export default function App() {
         console.warn("Firestore records sync warning (Quota Exceeded - Safe Local Fallback):", err);
       } else {
         console.error("Firestore records sync error:", err);
+        setGlobalToast({
+          show: true,
+          type: "error",
+          title: "GAGAL SINKRONISASI DATA",
+          message: "Tidak dapat memuat data absensi terbaru dari server cloud. Periksa koneksi atau hak akses akun Anda.",
+        });
+        setTimeout(() => setGlobalToast(null), 6000);
       }
     });
 
@@ -226,34 +332,24 @@ export default function App() {
         setProfile(data);
         safeStorage.setItem("absensi_school_profile", JSON.stringify(data));
         handleWriteSuccess();
-      } else {
-        // Seed config and initial students/records ONLY when database is completely uninitialized (fresh setup)
-        // We check if the students collection is empty first to avoid overwriting user-deleted or custom-configured lists
-        // CRITICAL: Only perform this seeding logic if we are strictly ONLINE. This prevents offline (luring) states 
-        // from failing to fetch the server document, triggering a false-negative snapshot, and accidentally overwriting custom data.
-        if (typeof navigator !== "undefined" && navigator.onLine) {
-          try {
-            const isEmpty = await isStudentsCollectionEmpty();
-            if (isEmpty) {
-              console.log("Firestore database is empty. Seeding initial profile, students, and records.");
-              await syncSchoolProfileToFirestore(profile);
-              await syncBulkStudentsToFirestore(students);
-              await syncBulkRecordsToFirestore(records);
-            } else {
-              console.log("Students already exist in Firestore. Syncing profile document only.");
-              await syncSchoolProfileToFirestore(profile);
-            }
-            handleWriteSuccess();
-          } catch (e) {
-            if (isQuotaExceededError(e)) {
-              handleQuotaExceeded();
-              console.warn("Gagal memeriksa status koleksi saat seeding (Penyimpanan lokal aktif):", e);
-            } else {
-              console.error("Gagal memeriksa status koleksi saat seeding:", e);
-            }
+      } else if (userRole === "admin" && typeof navigator !== "undefined" && navigator.onLine) {
+        // Initial seeding is strictly Admin-only
+        try {
+          const isEmpty = await isStudentsCollectionEmpty();
+          if (isEmpty) {
+            await syncSchoolProfileToFirestore(profile);
+            await syncBulkStudentsToFirestore(students);
+            await syncBulkRecordsToFirestore(records);
+          } else {
+            await syncSchoolProfileToFirestore(profile);
           }
-        } else {
-          console.log("Dokumen profil tidak ditemukan dalam cache offline. Mengabaikan seeding otomatis untuk melindungi data pengguna.");
+          handleWriteSuccess();
+        } catch (e) {
+          if (isQuotaExceededError(e)) {
+            handleQuotaExceeded();
+          } else {
+            console.error("Gagal memeriksa status koleksi saat seeding:", e);
+          }
         }
       }
     }, (err) => {
@@ -270,7 +366,7 @@ export default function App() {
       unsubscribeRecords();
       unsubscribeProfile();
     };
-  }, []);
+  }, [authReady, currentUser?.uid, userRole]);
 
   // Buffers for global hardware keyboard scanning
   const scannerBufferRef = useRef<string>("");
@@ -376,9 +472,10 @@ export default function App() {
 
       // Normalisasi fonetik agar kata seperti SIMANJA dibaca utuh sebagai satu kata, bukan dieja huruf satu per satu
       const spokenText = text
-        .replace(/\bSIMANJA\b/g, "Simanja")
+        .replace(/\bSIMANJA\b/gi, "Simanja")
         .replace(/\bQr-Code\b/gi, "QR Code")
-        .replace(/\bSMAN\b/g, "SMA Negeri");
+        .replace(/\bSMAN\b/g, "SMA Negeri")
+        .replace(/\bMenengat\b/gi, "Menengah");
 
       const utterance = new SpeechSynthesisUtterance(spokenText);
       utterance.lang = "id-ID"; // Set to Indonesian
@@ -400,14 +497,24 @@ export default function App() {
 
 
 
+  // Track async Firestore write promises so logout waits for pending scans to commit
+  const trackPendingWrite = (promise: Promise<void>) => {
+    const tracked = promise.finally(() => {
+      pendingWritesRef.current.delete(tracked);
+    });
+    pendingWritesRef.current.add(tracked);
+    return tracked;
+  };
+
   // 3. Central Attendance Registry Trigger (handles cameras & global USB barcodes alike!)
   const triggerAttendance = (nis: string): { success: boolean; msg: string; label?: string } | null => {
-    // Look up student in database
-    const matchedSiswa = students.find((s) => s.nis === nis);
-    if (!matchedSiswa) {
-      speakText("Siswa tidak terdaftar.");
-      return null; // Signals student not found in scanner tab
-    }
+    const activeStudents = studentsRef.current;
+    const activeRecords = recordsRef.current;
+    const activeProfile = profileRef.current;
+    const activeRole = userRoleRef.current;
+    const activeAuthProfile = authorizedProfileRef.current;
+    const activeUser = currentUserRef.current;
+    const currentlyOnline = isOnlineRef.current;
 
     // Capture standard timestamp variables (Local WIB offset)
     const now = new Date();
@@ -417,35 +524,40 @@ export default function App() {
     const hh = String(now.getHours()).padStart(2, "0");
     const min = String(now.getMinutes()).padStart(2, "0");
     const sec = String(now.getSeconds()).padStart(2, "0");
-    
+
     const activeDateStr = `${yyyy}-${mm}-${dd}`;
     const activeTimestamp = `${activeDateStr} ${hh}:${min}:${sec}`;
 
-    // Verify if weekend or holiday
+    // Strict holiday/weekend lock checked FIRST (blocks camera, USB, and simulator alike)
     const isWk = isWeekend(activeDateStr);
-    const holidayName = getHolidayLabel(activeDateStr, profile.holidayRanges);
-    
+    const holidayName = getHolidayLabel(activeDateStr, activeProfile.holidayRanges);
+
     if (isWk || holidayName) {
       const formattedDate = formatIndonesianDate(activeDateStr);
-      const customMsg = `Mohon Maaf Untuk Hari Ini, ${formattedDate} Tidak Ada Presensi Kehadiran`;
-      speakText(customMsg);
+      const reasonLabel = isWk ? "Akhir pekan (Sabtu/Minggu)" : holidayName!;
+      const customMsg = `Scanner dikunci. Hari ini (${formattedDate}) adalah ${reasonLabel}. Siswa tidak dapat melakukan absensi.`;
+      speakText(`Mohon maaf, scanner dikunci. Untuk hari ini, ${formattedDate}, tidak ada presensi kehadiran karena ${reasonLabel}.`);
       return {
         success: false,
-        msg: `${customMsg} (${isWk ? "Akhir pekan" : holidayName}).`,
-        label: matchedSiswa.nama
+        msg: customMsg,
+        label: "Hari Libur",
       };
     }
 
+    // Look up student in database
+    const matchedSiswa = activeStudents.find((s) => s.nis === nis);
+    if (!matchedSiswa) {
+      speakText("Siswa tidak terdaftar.");
+      return null; // Signals student not found in scanner tab
+    }
+
     // Verify if student has already scanned on the same calendar date
-    const isDuplicate = records.some(
+    const todayRecord = activeRecords.find(
       (r) => r.nis === nis && r.waktuAbsensi.startsWith(activeDateStr)
     );
 
-    if (isDuplicate) {
-      const todayRecord = records.find(
-        (r) => r.nis === nis && r.waktuAbsensi.startsWith(activeDateStr)
-      )!;
-      if (isOnline) {
+    if (todayRecord) {
+      if (currentlyOnline) {
         speakText(`Siswa ${matchedSiswa.nama} sudah absen harian.`);
       } else {
         playAlarmSound();
@@ -457,8 +569,8 @@ export default function App() {
       };
     }
 
-    // Calculate Lateteness in minutes past jamMasuk boundaries
-    const latenessMinutes = calculateLateness(activeTimestamp, profile.jamMasuk);
+    // Calculate Lateness in minutes past jamMasuk boundaries
+    const latenessMinutes = calculateLateness(activeTimestamp, activeProfile.jamMasuk);
     const keteranganLabel: "H" | "DT" = latenessMinutes > 0 ? "DT" : "H";
 
     const newRecord: AttendanceRecord = {
@@ -471,18 +583,74 @@ export default function App() {
       menitTerlambat: latenessMinutes,
     };
 
-    // Prepend to attendance array so most recent appears on top
-    const updatedRecords = [newRecord, ...records];
-    setRecords(updatedRecords);
+    // Optimistic prepend using functional update so rapid scans never overwrite each other
+    setRecords((prev) => {
+      if (prev.some((r) => r.nis === nis && r.waktuAbsensi.startsWith(activeDateStr))) {
+        return prev;
+      }
+      const next = [newRecord, ...prev];
+      recordsRef.current = next;
+      return next;
+    });
 
-    // Sync to Firestore for multi-device real-time sync
-    syncRecordToFirestore(newRecord);
+    // Persist to Firestore & track write promise so logout waits for confirmation
+    const writePromise = syncRecordToFirestore(newRecord)
+      .then(() => {
+        handleWriteSuccess();
+        if (activeRole) {
+          logAuditEvent(
+            activeRole,
+            "SCAN_ABSENSI",
+            `Memindai ${matchedSiswa.nama} (${nis} - ${matchedSiswa.kelas}) status ${keteranganLabel}.`,
+            activeAuthProfile?.nama || activeUser?.displayName || undefined
+          );
+        }
+      })
+      .catch((err) => {
+        if (isQuotaExceededError(err)) {
+          handleQuotaExceeded();
+          setGlobalToast({
+            show: true,
+            type: "info",
+            title: "TERSIMPAN LOKAL (KUOTA CLOUD HABIS)",
+            message: `${matchedSiswa.nama} (${nis}) tersimpan di perangkat ini, namun belum tersinkron ke server karena kuota harian habis.`,
+          });
+          setTimeout(() => setGlobalToast(null), 6000);
+          return;
+        }
 
-    const speechResult = latenessMinutes > 0 
+        // Roll back local record so UI never falsely shows an unsaved scan as recorded
+        setRecords((prev) => {
+          const rolledBack = prev.filter((r) => r.id !== newRecord.id);
+          recordsRef.current = rolledBack;
+          safeStorage.setItem("absensi_records", JSON.stringify(rolledBack));
+          return rolledBack;
+        });
+
+        const errText = err instanceof Error ? err.message : String(err);
+        const isPermDenied = errText.toLowerCase().includes("permission") || errText.toLowerCase().includes("insufficient");
+        console.error("Gagal sinkronisasi scan absensi:", err);
+
+        playAppSound("error");
+        speakText(`Gagal menyimpan absensi ${matchedSiswa.nama} ke server.`);
+        setGlobalToast({
+          show: true,
+          type: "error",
+          title: "GAGAL MENYIMPAN ABSENSI KE SERVER",
+          message: isPermDenied
+            ? `Data ${matchedSiswa.nama} (${nis}) ditolak server. Pastikan siswa terdaftar di database dan akun memiliki izin.`
+            : `Data ${matchedSiswa.nama} (${nis}) gagal tersimpan ke server cloud. Periksa koneksi internet dan ulangi pemindaian.`,
+        });
+        setTimeout(() => setGlobalToast(null), 7000);
+      });
+
+    trackPendingWrite(writePromise);
+
+    const speechResult = latenessMinutes > 0
       ? `Absen berhasil, ${matchedSiswa.nama} terlambat ${latenessMinutes} menit.`
       : `Absen berhasil, ${matchedSiswa.nama} hadir tepat waktu.`;
-    
-    if (isOnline) {
+
+    if (currentlyOnline) {
       speakText(speechResult);
     }
 
@@ -504,6 +672,14 @@ export default function App() {
           type: "success",
           title: "SCAN ABSENSI BERHASIL",
           message: `${outcome.label} (${nis}) - ${outcome.msg} (Pukul ${new Date().toLocaleTimeString("id-ID")})`,
+        });
+      } else if (outcome.label === "Hari Libur") {
+        playAppSound("error");
+        setGlobalToast({
+          show: true,
+          type: "error",
+          title: "SCANNER DIKUNCI (HARI LIBUR)",
+          message: outcome.msg,
         });
       } else {
         playAppSound("error");
@@ -528,8 +704,10 @@ export default function App() {
     setTimeout(() => setGlobalToast(null), 5000);
   };
 
-  // 4. Global Keyboard Listener (hardware USB barcode scanner catcher on any page!)
+  // 4. Global Keyboard Listener (hardware USB barcode scanner catcher on any authorized page!)
   useEffect(() => {
+    if (!currentUser || !userRole) return;
+
     const handleGlobalKeyDown = (e: KeyboardEvent) => {
       // 1. Do bypass if typing inside standard inputs to allow normal edits
       if (
@@ -566,14 +744,23 @@ export default function App() {
     return () => {
       window.removeEventListener("keydown", handleGlobalKeyDown);
     };
-  }, [students, records, profile]);
+  }, [students, records, profile, currentUser, userRole]);
 
-  // 5. Shared state update modifiers
+  // 5. Shared state update modifiers (Admin-only mutations strictly enforced)
   const handleUpdateProfile = (updated: Partial<SchoolProfile>) => {
+    if (userRole !== "admin") return;
     const nextProfile = { ...profile, ...updated };
     setProfile(nextProfile);
     syncSchoolProfileToFirestore(nextProfile)
-      .then(() => handleWriteSuccess())
+      .then(() => {
+        handleWriteSuccess();
+        logAuditEvent(
+          "admin",
+          "UBAH_PROFIL_SEKOLAH",
+          `Memperbarui pengaturan sekolah (${Object.keys(updated).join(", ")}).`,
+          authorizedProfile?.nama || currentUser?.displayName || undefined
+        );
+      })
       .catch((err) => {
         if (isQuotaExceededError(err)) {
           handleQuotaExceeded();
@@ -582,6 +769,7 @@ export default function App() {
   };
 
   const handleUpdateAppBg = (type: "default" | "color" | "custom", color: string, imageBase64: string | null) => {
+    if (userRole !== "admin") return;
     setBgType(type);
     safeStorage.setItem("absensi_bg_type", type);
     if (color) {
@@ -598,13 +786,22 @@ export default function App() {
   };
 
   const handleAddStudent = (siswa: Student): boolean => {
+    if (userRole !== "admin") return false;
     const exists = students.some((s) => s.nis === siswa.nis);
     if (exists) return false;
 
     const newList = [...students, siswa];
     setStudents(newList);
     syncStudentToFirestore(siswa)
-      .then(() => handleWriteSuccess())
+      .then(() => {
+        handleWriteSuccess();
+        logAuditEvent(
+          "admin",
+          "TAMBAH_SISWA",
+          `Menambahkan siswa ${siswa.nama} (${siswa.nis} - ${siswa.kelas}).`,
+          authorizedProfile?.nama || currentUser?.displayName || undefined
+        );
+      })
       .catch((err) => {
         if (isQuotaExceededError(err)) {
           handleQuotaExceeded();
@@ -615,10 +812,19 @@ export default function App() {
   };
 
   const handleBulkAddStudents = (list: Student[]) => {
+    if (userRole !== "admin") return;
     const newList = [...students, ...list];
     setStudents(newList);
     syncBulkStudentsToFirestore(list)
-      .then(() => handleWriteSuccess())
+      .then(() => {
+        handleWriteSuccess();
+        logAuditEvent(
+          "admin",
+          "IMPORT_SISWA",
+          `Mengimpor ${list.length} data siswa secara massal.`,
+          authorizedProfile?.nama || currentUser?.displayName || undefined
+        );
+      })
       .catch((err) => {
         if (isQuotaExceededError(err)) {
           handleQuotaExceeded();
@@ -628,6 +834,7 @@ export default function App() {
   };
 
   const handleUpdateStudent = (oldNis: string, updated: Student) => {
+    if (userRole !== "admin") return;
     const newList = students.map((s) => (s.nis === oldNis ? updated : s));
     setStudents(newList);
     
@@ -670,6 +877,7 @@ export default function App() {
   };
 
   const handleDeleteStudent = async (nis: string) => {
+    if (userRole !== "admin") return;
     const target = students.find((s) => s.nis === nis);
     const nameLabel = target ? target.nama : "Siswa";
     const originalStudents = [...students];
@@ -732,6 +940,7 @@ export default function App() {
   };
 
   const handleClearAllStudents = async () => {
+    if (userRole !== "admin") return;
     const originalStudents = [...students];
     const originalRecords = [...records];
 
@@ -776,6 +985,7 @@ export default function App() {
   };
 
   const handleDeleteClassStudents = async (className: string) => {
+    if (userRole !== "admin") return;
     const originalStudents = [...students];
     const originalRecords = [...records];
 
@@ -827,6 +1037,7 @@ export default function App() {
   };
 
   const handleClearAllRecords = async () => {
+    if (userRole !== "admin") return;
     const originalRecords = [...records];
 
     setRecords([]);
@@ -865,6 +1076,7 @@ export default function App() {
   };
 
   const handleDeleteRecordsByDate = async (dateStr: string) => {
+    if (userRole !== "admin") return;
     const originalRecords = [...records];
 
     const updated = records.filter((r) => !r.waktuAbsensi.startsWith(dateStr));
@@ -906,6 +1118,7 @@ export default function App() {
   };
 
   const handleUpdateAttendanceStatus = (nis: string, dateStr: string, status: "H" | "S" | "I" | "A" | "-") => {
+    if (userRole !== "admin") return;
     const student = students.find((s) => s.nis === nis);
     if (!student) return;
 
@@ -917,69 +1130,95 @@ export default function App() {
 
     const recordId = status === "H" ? `manual-H-${nis}-${dateStr}` : `manual-${status}-${nis}-${dateStr}`;
 
+    if (status === "-") {
+      const existingMatches = recordsRef.current.filter(
+        (r) => r.nis === nis && r.waktuAbsensi.startsWith(dateStr)
+      );
+      setRecords((prev) => prev.filter((r) => !(r.nis === nis && r.waktuAbsensi.startsWith(dateStr))));
+
+      const deletePromise = (async () => {
+        try {
+          await deleteRecordFromFirestore(`${nis}-${dateStr}`);
+          await deleteRecordFromFirestore(`manual-H-${nis}-${dateStr}`);
+          await deleteRecordFromFirestore(`manual-S-${nis}-${dateStr}`);
+          await deleteRecordFromFirestore(`manual-I-${nis}-${dateStr}`);
+          await deleteRecordFromFirestore(`manual-A-${nis}-${dateStr}`);
+          for (const r of existingMatches) {
+            await deleteRecordFromFirestore(r.id);
+          }
+          handleWriteSuccess();
+        } catch (err) {
+          console.error(err);
+          setGlobalToast({
+            show: true,
+            type: "error",
+            title: "GAGAL MENGHAPUS PRESENSI",
+            message: `Gagal mengosongkan presensi ${student.nama} di server cloud.`,
+          });
+          setTimeout(() => setGlobalToast(null), 5000);
+        }
+      })();
+      trackPendingWrite(deletePromise);
+      return;
+    }
+
+    // Create manually inserted status log
+    const newRecord: AttendanceRecord = {
+      id: recordId,
+      nis: student.nis,
+      nama: student.nama,
+      kelas: student.kelas,
+      waktuAbsensi: `${dateStr} 00:00:00`,
+      keterangan: status,
+      menitTerlambat: 0
+    };
+
     setRecords((prev) => {
-      // Remove any existing log for this student on this day
       const withoutTarget = prev.filter(
         (r) => !(r.nis === nis && r.waktuAbsensi.startsWith(dateStr))
       );
-
-      if (status === "-") {
-        (async () => {
-          try {
-            await deleteRecordFromFirestore(`${nis}-${dateStr}`);
-            await deleteRecordFromFirestore(`manual-H-${nis}-${dateStr}`);
-            await deleteRecordFromFirestore(`manual-S-${nis}-${dateStr}`);
-            await deleteRecordFromFirestore(`manual-I-${nis}-${dateStr}`);
-            await deleteRecordFromFirestore(`manual-A-${nis}-${dateStr}`);
-            const otherMatches = prev.filter((r) => r.nis === nis && r.waktuAbsensi.startsWith(dateStr));
-            for (const r of otherMatches) {
-              await deleteRecordFromFirestore(r.id);
-            }
-          } catch (err) {
-            console.error(err);
-          }
-        })();
-        return withoutTarget;
-      }
-
-      // Create manually inserted status log
-      const newRecord: AttendanceRecord = {
-        id: recordId,
-        nis: student.nis,
-        nama: student.nama,
-        kelas: student.kelas,
-        waktuAbsensi: `${dateStr} 00:00:00`,
-        keterangan: status,
-        menitTerlambat: 0
-      };
-
-      const updated = [...withoutTarget, newRecord];
-      
-      (async () => {
-        try {
-          // Sync to Firestore
-          await syncRecordToFirestore(newRecord);
-        } catch (err) {
-          console.error(err);
-        }
-      })();
-
-      return updated;
+      return [...withoutTarget, newRecord];
     });
+
+    const savePromise = syncRecordToFirestore(newRecord)
+      .then(() => handleWriteSuccess())
+      .catch((err) => {
+        if (isQuotaExceededError(err)) {
+          handleQuotaExceeded();
+          return;
+        }
+        console.error(err);
+        setGlobalToast({
+          show: true,
+          type: "error",
+          title: "GAGAL MENYIMPAN PRESENSI",
+          message: `Gagal menyimpan perubahan status ${student.nama} ke server cloud.`,
+        });
+        setTimeout(() => setGlobalToast(null), 5000);
+      });
+    trackPendingWrite(savePromise);
   };
 
-  // 6. Navigation tabs structures
-  const tabsList = [
-    { label: "Dashboard", sub: "Profil & Statistik Utama", icon: LayoutDashboard },
-    { label: "Database Siswa", sub: "Kelola List & Absensi QR", icon: Users },
-    { label: "Live Report", sub: "Catatan Aktivitas Pemindaian", icon: Clock },
-    { label: "Spreadsheet Rekap", sub: "Visualisasi Alur Bulanan", icon: FileSpreadsheet },
-    { label: "Jurnal Presensi", sub: "Kalender Wali Kelas", icon: CalendarCheck },
-    { label: "Kedisiplinan", sub: "Akumulasi & Sanksi Murid", icon: Scale },
-    { label: "Pengaturan", sub: "Sistem & Sinkronisasi Drive", icon: Settings },
-    { label: "Scanner Kamera", sub: "Input Portal Lensa", icon: Camera },
-    { label: "Kartu QR Siswa", sub: "Cetak Kartu Absensi Siswa", icon: IdCard },
+  // 6. Navigation tabs structures with explicit stable tab IDs
+  const allTabsList = [
+    { id: 0, label: "Dashboard", sub: "Profil & Statistik Utama", icon: LayoutDashboard },
+    { id: 1, label: "Database Siswa", sub: "Kelola List & Absensi QR", icon: Users },
+    { id: 2, label: "Live Report", sub: "Catatan Aktivitas Pemindaian", icon: Clock },
+    { id: 3, label: "Spreadsheet Rekap", sub: "Visualisasi Alur Bulanan", icon: FileSpreadsheet },
+    { id: 4, label: "Rekap Wali Kelas", sub: "Grid Kalender Bulanan", icon: CalendarCheck },
+    { id: 9, label: "Absen Manual", sub: "Siswa Belum Scan QR", icon: UserCheck },
+    { id: 5, label: "Kedisiplinan", sub: "Akumulasi & Sanksi Murid", icon: Scale },
+    { id: 6, label: "Pengaturan", sub: "Sistem & Pengawasan Akses", icon: Settings },
+    { id: 7, label: "Scanner Kamera", sub: "Input Portal Lensa", icon: Camera },
+    { id: 8, label: "Kartu QR Siswa", sub: "Cetak Kartu Absensi Siswa", icon: IdCard },
   ];
+
+  // Strict RBAC menu filtering: Petugas Piket ONLY sees Dashboard, Live Report, Scanner Kamera
+  const visibleTabsList = userRole === "admin"
+    ? allTabsList
+    : allTabsList.filter((tab) => PETUGAS_ALLOWED_TAB_IDS.includes(tab.id));
+
+  const currentTabMeta = allTabsList.find((t) => t.id === activeTab) || allTabsList[0];
 
   // Dynamically resolve custom background layouts styles
   const appContainerStyle: React.CSSProperties = {
@@ -991,9 +1230,7 @@ export default function App() {
 
   const appContainerClass = bgType === "color" ? bgColor : bgType === "default" ? "bg-slate-50" : "";
 
-  const handleLoginSuccess = () => {
-    setIsLoggedIn(true);
-
+  const playWelcomeSpeech = () => {
     try {
       const daysIndo = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
       const monthsIndo = [
@@ -1006,19 +1243,49 @@ export default function App() {
       const monthName = monthsIndo[now.getMonth()];
       const yearNum = now.getFullYear();
 
-      speakText(`Selamat Datang di SIMANJA, Aplikasi Absensi Qr-Code Siswa SMAN 1 Majalaya Kabupaten Karawang, Hari ini ${dayName} Tanggal ${dateNum} ${monthName} ${yearNum}`);
+      speakText(`Selamat Datang di SIMANJA, sistem informasi absen digital Sekolah Menengah Atas Negeri 1 Majalaya Karawang. Hari ini ${dayName}, tanggal ${dateNum} ${monthName} ${yearNum}.`);
     } catch (e) {
       console.error("Gagal memutar notifikasi suara selamat datang:", e);
     }
   };
 
-  if (!isLoggedIn) {
-    return <LoginScreen onLoginSuccess={handleLoginSuccess} schoolName={profile.namaSekolah} schoolLogo={profile.logo} />;
+  // Auth loading / verification screen
+  if (!authReady) {
+    return (
+      <div className="min-h-screen bg-[#c6c9d1] flex items-center justify-center p-4 font-sans">
+        <div className="bg-white rounded-3xl px-8 py-6 shadow-xl border border-slate-200 flex items-center gap-3">
+          <div className="w-5 h-5 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
+          <span className="text-xs font-extrabold text-slate-700">Memeriksa sesi keamanan Google...</span>
+        </div>
+      </div>
+    );
   }
+
+  // Strict gate: must be signed in with a verified & authorized Google account
+  if (!currentUser || !userRole) {
+    return (
+      <LoginScreen
+        schoolName={profile.namaSekolah}
+        schoolLogo={profile.logo}
+        authLoading={verifyingAuth}
+        deniedUser={currentUser && !userRole ? currentUser : null}
+        deniedReason={deniedReason}
+        onRetrySignOut={() => {
+          setCurrentUser(null);
+          setUserRole(null);
+          setDeniedReason(null);
+        }}
+      />
+    );
+  }
+
+  const activeUserDisplayName = authorizedProfile?.nama || currentUser.displayName || adminName;
+  const activeUserPhoto = currentUser.photoURL || authorizedProfile?.photoURL || adminPhoto;
+  const activeUserEmail = currentUser.email || "";
 
   return (
     <div 
-      className={`min-h-screen text-slate-800 font-sans transition-all flex flex-col`}
+      className={`min-h-screen text-slate-800 font-sans transition-all flex flex-col ${appContainerClass}`}
       style={appContainerStyle}
     >
       {/* Dynamic base layer backdrop overlay if custom background is used */}
@@ -1122,23 +1389,25 @@ export default function App() {
 
           </div>
 
-          {/* Navigation link elements list */}
+          {/* Navigation link elements list (strictly filtered by RBAC role) */}
           <nav className="flex-1 overflow-y-auto px-4 py-4 space-y-1">
-            {tabsList.map((tab, idx) => {
+            {visibleTabsList.map((tab) => {
               const IconComponent = tab.icon;
-              const isActive = activeTab === idx;
+              const isActive = activeTab === tab.id;
 
               return (
-                <button
-                  id={`nav-link-tab-${idx}`}
-                  key={idx}
+                <MagneticButton
+                  id={`nav-link-tab-${tab.id}`}
+                  key={tab.id}
+                  strength={0.14}
                   onClick={() => {
-                    setActiveTab(idx);
-                    setIsSidebarOpen(false); // Close mobile sidebar
+                    if (userRole === "petugas" && !PETUGAS_ALLOWED_TAB_IDS.includes(tab.id)) return;
+                    setActiveTab(tab.id);
+                    setIsSidebarOpen(false);
                   }}
                   className={`w-full flex items-center gap-3 p-3 rounded-lg text-left transition-all group cursor-pointer ${
-                    isActive 
-                      ? "bg-blue-600 text-white font-medium"
+                    isActive
+                      ? "bg-blue-600 text-white font-medium shadow-md shadow-blue-900/30"
                       : "text-slate-400 hover:bg-slate-800"
                   }`}
                 >
@@ -1147,7 +1416,7 @@ export default function App() {
                     <span className="text-xs tracking-wide block leading-none">{tab.label}</span>
                     <span className={`text-[9px] block leading-none mt-1 ${isActive ? "text-blue-200/80" : "text-slate-500"}`}>{tab.sub}</span>
                   </div>
-                </button>
+                </MagneticButton>
               );
             })}
           </nav>
@@ -1159,20 +1428,21 @@ export default function App() {
               <span className="text-[10px] text-slate-500 font-bold tracking-widest block uppercase">Coded in Cloud Ingress</span>
               <span className="text-[10px] text-slate-300 block font-semibold leading-normal">Tahun Pelajaran {profile.tahunPelajaran} • Semester {profile.semester}</span>
             </div>
-            <button
+            <MagneticButton
               id="btn-logout-app"
+              strength={0.2}
               onClick={() => {
                 setShowLogoutModal(true);
               }}
               className="w-full py-2 bg-rose-600/25 hover:bg-rose-600 text-rose-300 hover:text-white rounded-xl text-xs font-extrabold border border-rose-500/20 active:scale-95 transition-all cursor-pointer block text-center"
             >
               Keluar Kelola Absensi
-            </button>
+            </MagneticButton>
           </div>
         </aside>
 
         {/* CONTAINER CONTENT ROUTING */}
-        <main className="flex-1 p-4 md:p-6 lg:p-8 max-w-7xl mx-auto w-full z-10 space-y-6">
+        <main className="flex-1 min-w-0 p-4 md:p-6 lg:p-8 max-w-7xl mx-auto w-full z-10 space-y-6">
           
           {firestoreQuotaExceeded && (
             <div className="bg-amber-50/95 backdrop-blur-md border border-amber-200 rounded-2xl p-4 flex flex-col sm:flex-row items-center justify-between gap-4 shadow-md animate-fadeIn select-none z-20 relative">
@@ -1194,67 +1464,81 @@ export default function App() {
           )}
 
           {/* TOP BAR / HEADER WITH ADMIN NAME AND PHOTO */}
-          <div className="bg-white/80 backdrop-blur-md rounded-2xl md:rounded-3xl p-4 md:px-5 md:py-3.5 shadow-lg border border-white/50 flex flex-col sm:flex-row items-center justify-between gap-4 select-none">
-            {/* Left side: Tab title and Active state */}
-            <div className="flex items-center gap-3 w-full sm:w-auto">
-              <div className="w-10 h-10 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-600 shrink-0 shadow-2xs">
-                {(() => {
-                  const CurrentIcon = tabsList[activeTab]?.icon;
-                  return CurrentIcon ? <CurrentIcon className="w-5 h-5 text-blue-600" /> : null;
-                })()}
+          <SpotlightCard
+            spotlightColor="rgba(125, 211, 252, 0.25)"
+            spotlightSize={380}
+            className="bg-gradient-to-r from-blue-700 via-indigo-700 to-violet-800 rounded-2xl md:rounded-3xl p-4 md:px-6 md:py-4 shadow-xl shadow-indigo-900/20 border border-white/15 select-none"
+          >
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
+              {/* Left side: Tab title and Active state */}
+              <div className="flex items-center gap-3.5 w-full sm:w-auto">
+                <div className="w-11 h-11 rounded-xl bg-white/15 backdrop-blur-sm border border-white/25 flex items-center justify-center text-white shrink-0 shadow-inner">
+                  {(() => {
+                    const CurrentIcon = currentTabMeta?.icon;
+                    return CurrentIcon ? <CurrentIcon className="w-5 h-5 text-cyan-200" /> : null;
+                  })()}
+                </div>
+                <div className="text-left min-w-0">
+                  <h2 className="text-sm md:text-base font-black text-white leading-tight tracking-tight truncate">
+                    {currentTabMeta?.label || "Dashboard Utama"}
+                  </h2>
+                  <div className="flex items-center gap-1.5 mt-0.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-300 animate-pulse shrink-0"></span>
+                    <span className="text-[10px] font-bold text-blue-100/90 uppercase tracking-wider truncate">
+                      Sistem {currentTabMeta?.sub || "Aktif"}
+                    </span>
+                  </div>
+                </div>
               </div>
-              <div className="text-left">
-                <h2 className="text-sm font-black text-slate-800 leading-tight">
-                  {tabsList[activeTab]?.label || "Dashboard Utama"}
-                </h2>
-                <div className="flex items-center gap-1.5 mt-0.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                  <span className="text-[10px] font-bold text-slate-450 uppercase tracking-wider">
-                    Sistem {tabsList[activeTab]?.sub || "Aktif"}
+
+              {/* Middle: Dynamic Offline/Online indicator */}
+              <div className="flex items-center gap-2 shrink-0">
+                {isOnline ? (
+                  <div className="flex items-center gap-2 bg-emerald-400/20 backdrop-blur-sm border border-emerald-300/35 px-3.5 py-1.5 rounded-xl text-emerald-100" title="Terhubung ke Internet">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-300 animate-pulse shrink-0"></span>
+                    <span className="text-[9.5px] font-black uppercase tracking-wider font-mono">Daring (Online)</span>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2 bg-amber-400/25 backdrop-blur-sm border border-amber-300/40 px-3.5 py-1.5 rounded-xl text-amber-100 shadow-2xs" title="Aplikasi Berjalan Mandiri Tanpa Internet">
+                    <span className="w-1.5 h-1.5 rounded-full bg-amber-300 animate-pulse shrink-0"></span>
+                    <span className="text-[9.5px] font-black uppercase tracking-wider font-mono">Luring (Offline Aktif)</span>
+                  </div>
+                )}
+              </div>
+
+              {/* Right side: Signed-in Google Account & Role Badge */}
+              <div className="flex items-center gap-3 self-end sm:self-auto bg-white/15 backdrop-blur-md border border-white/25 p-1.5 pr-4 rounded-2xl shrink-0 shadow-sm max-w-full">
+                <div className="relative shrink-0">
+                  <img
+                    src={activeUserPhoto}
+                    alt={activeUserDisplayName}
+                    className="w-10 h-10 rounded-xl object-cover border-2 border-white/80 shadow-sm"
+                    referrerPolicy="no-referrer"
+                  />
+                  <span className="absolute -bottom-1 -right-1 w-3 h-3 rounded-full bg-emerald-400 border-2 border-indigo-800"></span>
+                </div>
+                <div className="text-left min-w-0">
+                  <div className="text-[11px] font-black text-white leading-none flex items-center gap-1.5">
+                    <span className="truncate max-w-[160px]">{activeUserDisplayName}</span>
+                    {userRole === "admin" ? (
+                      <span className="text-[8.5px] bg-cyan-300/25 border border-cyan-200/30 text-cyan-100 px-1.5 py-0.5 rounded font-black uppercase shrink-0 inline-flex items-center gap-0.5">
+                        <ShieldCheck className="w-2.5 h-2.5" /> Admin
+                      </span>
+                    ) : (
+                      <span className="text-[8.5px] bg-emerald-300/25 border border-emerald-200/30 text-emerald-100 px-1.5 py-0.5 rounded font-black uppercase shrink-0">
+                        Petugas Piket
+                      </span>
+                    )}
+                  </div>
+                  <span className="text-[9.5px] font-mono font-bold text-blue-100/80 block mt-1 leading-none truncate max-w-[210px]">
+                    {activeUserEmail}
                   </span>
                 </div>
               </div>
             </div>
+          </SpotlightCard>
 
-            {/* Middle: Dynamic Offline/Online status badge */}
-            <div className="flex items-center gap-2 shrink-0">
-              {isOnline ? (
-                <div className="flex items-center gap-2 bg-emerald-50 border border-emerald-100 px-3 py-1.5 rounded-xl text-emerald-800" title="Terhubung ke Internet">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse shrink-0"></span>
-                  <span className="text-[9.5px] font-black uppercase tracking-wider font-mono">Daring (Online)</span>
-                </div>
-              ) : (
-                <div className="flex items-center gap-2 bg-amber-50 border border-amber-150 px-3 py-1.5 rounded-xl text-amber-850 shadow-2xs animate-fadeIn" title="Aplikasi Berjalan Mandiri Tanpa Internet">
-                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse shrink-0"></span>
-                  <span className="text-[9.5px] font-black uppercase tracking-wider font-mono">Luring (Offline Aktif)</span>
-                </div>
-              )}
-            </div>
-
-            {/* Right side: Admin Name & Profile Photo */}
-            <div className="flex items-center gap-3 self-end sm:self-auto bg-slate-50/70 border border-slate-100 p-1.5 pr-4 rounded-2xl shrink-0 shadow-2xs">
-              <div className="relative">
-                <img
-                  src={adminPhoto}
-                  alt="Foto Admin"
-                  className="w-10 h-10 rounded-xl object-cover border-2 border-white shadow-sm shadow-slate-200"
-                  referrerPolicy="no-referrer"
-                />
-                <span className="absolute -bottom-1 -right-1 w-3 h-3 rounded-full bg-emerald-500 border-2 border-white"></span>
-              </div>
-              <div className="text-left">
-                <div className="text-[11px] font-black text-slate-800 leading-none flex items-center gap-1">
-                  {adminName}
-                  <span className="text-[8.5px] bg-blue-100 text-blue-700 px-1 py-0.5 rounded font-black uppercase shrink-0">Admin</span>
-                </div>
-                <span className="text-[9.5px] font-bold text-slate-400 block mt-1 leading-none">
-                  SMA Negeri 1 Majalaya Karawang
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <div className="bg-white/40 backdrop-blur-xs rounded-2xl md:rounded-3xl p-5 md:p-6 lg:p-8 shadow-xl border border-white/50 min-h-[calc(100vh-90px)] lg:min-h-[calc(100vh-140px)] relative overflow-hidden">
+          <div className="bg-white/75 backdrop-blur-xs rounded-2xl md:rounded-3xl p-5 md:p-6 lg:p-8 shadow-xl shadow-slate-900/10 border border-white/60 min-h-[calc(100vh-90px)] lg:min-h-[calc(100vh-140px)] relative overflow-hidden">
             
             {/* Header sparkle premium accent for design hierarchy */}
             <div className="absolute top-0 right-0 w-80 h-80 bg-blue-400/5 rounded-full blur-3xl pointer-events-none -mr-16 -mt-16 z-0"></div>
@@ -1266,11 +1550,15 @@ export default function App() {
                   students={students} 
                   records={records} 
                   onUpdateProfile={handleUpdateProfile} 
-                  onNavigateToTab={(val) => setActiveTab(val)}
+                  onNavigateToTab={(val) => {
+                    if (userRole === "petugas" && !PETUGAS_ALLOWED_TAB_IDS.includes(val)) return;
+                    setActiveTab(val);
+                  }}
+                  isReadOnly={userRole !== "admin"}
                 />
               )}
               
-              {activeTab === 1 && (
+              {activeTab === 1 && userRole === "admin" && (
                 <DatabaseTab 
                   students={students} 
                   onAddStudent={handleAddStudent} 
@@ -1285,12 +1573,12 @@ export default function App() {
               {activeTab === 2 && (
                 <LiveReportTab 
                   records={records} 
-                  onClearAllRecords={handleClearAllRecords} 
-                  onDeleteRecordsByDate={handleDeleteRecordsByDate}
+                  onClearAllRecords={userRole === "admin" ? handleClearAllRecords : undefined} 
+                  onDeleteRecordsByDate={userRole === "admin" ? handleDeleteRecordsByDate : undefined}
                 />
               )}
 
-              {activeTab === 3 && (
+              {activeTab === 3 && userRole === "admin" && (
                 <RekapTab 
                   students={students} 
                   records={records} 
@@ -1299,17 +1587,29 @@ export default function App() {
                 />
               )}
 
-              {activeTab === 4 && (
+              {activeTab === 4 && userRole === "admin" && (
                 <PresensiKalenderTab 
                   students={students} 
                   records={records} 
                   profile={profile} 
                   onUpdateAttendanceStatus={handleUpdateAttendanceStatus}
                   onClearAllRecords={handleClearAllRecords}
+                  mode="rekap_wali_kelas"
                 />
               )}
 
-              {activeTab === 5 && (
+              {activeTab === 9 && userRole === "admin" && (
+                <PresensiKalenderTab 
+                  students={students} 
+                  records={records} 
+                  profile={profile} 
+                  onUpdateAttendanceStatus={handleUpdateAttendanceStatus}
+                  onClearAllRecords={handleClearAllRecords}
+                  mode="absen_manual"
+                />
+              )}
+
+              {activeTab === 5 && userRole === "admin" && (
                 <KedisiplinanTab 
                   students={students} 
                   records={records} 
@@ -1317,7 +1617,7 @@ export default function App() {
                 />
               )}
 
-              {activeTab === 6 && (
+              {activeTab === 6 && userRole === "admin" && (
                 <PengaturanTab 
                   profile={profile} 
                   bgType={bgType}
@@ -1330,6 +1630,7 @@ export default function App() {
                   adminPhoto={adminPhoto}
                   onUpdateAdminPhoto={setAdminPhoto}
                   onClearAllRecords={handleClearAllRecords}
+                  currentRole={userRole}
                 />
               )}
 
@@ -1339,10 +1640,11 @@ export default function App() {
                   records={records} 
                   onTriggerAttendance={triggerAttendance} 
                   isOnline={isOnline}
+                  holidayRanges={profile.holidayRanges}
                 />
               )}
 
-              {activeTab === 8 && (
+              {activeTab === 8 && userRole === "admin" && (
                 <KartuQRTab 
                   students={students} 
                   profile={profile} 
@@ -1367,9 +1669,9 @@ export default function App() {
               </svg>
             </div>
 
-            <h3 className="text-sm font-black text-slate-800 tracking-tight mb-1">Keluar Kelola Absensi?</h3>
+            <h3 className="text-sm font-black text-slate-800 tracking-tight mb-1">Keluar dari SIMANJA?</h3>
             <p className="text-[11px] text-slate-400 font-semibold leading-relaxed mb-6">
-              Sesi Anda akan diakhiri. Anda perlu memasukkan kembali username <code className="bg-slate-100 px-1 py-0.5 rounded text-slate-700">admin</code> &amp; password administrator untuk mengelola database kembali.
+              Sesi Akun Google <code className="bg-slate-100 px-1 py-0.5 rounded text-slate-700 break-all">{activeUserEmail}</code> akan diakhiri. Anda harus masuk kembali menggunakan Akun Google terdaftar.
             </p>
 
             <div className="flex gap-2.5">
@@ -1381,22 +1683,40 @@ export default function App() {
               >
                 Batal
               </button>
-               <button
+              <button
                 id="btn-logout-confirm-submit"
                 type="button"
-                onClick={() => {
+                disabled={isSigningOut}
+                onClick={async () => {
+                  setIsSigningOut(true);
                   try {
-                    speakText("Terima Kasih Sudah Berkunjung ke Aplikasi Absensi QR Code Murid SMA Negeri 1 Majalaya Karawang.");
-                  } catch (e) {
-                    console.error(e);
+                    if (pendingWritesRef.current.size > 0) {
+                      await Promise.allSettled(Array.from(pendingWritesRef.current));
+                    }
+                    try {
+                      speakText("Terima Kasih telah berkunjung ke Aplikasi SIMANJA, Sistem Informasi absen digital Sekolah Menengah Atas Negeri 1 Majalaya Karawang");
+                    } catch (e) {
+                      console.error(e);
+                    }
+                    if (userRole) {
+                      await logAuditEvent(
+                        userRole,
+                        "LOGOUT",
+                        `Keluar dari aplikasi SIMANJA.`,
+                        activeUserDisplayName
+                      );
+                    }
+                    await signOutGoogle();
+                    setActiveTab(0);
+                    setIsSidebarOpen(false);
+                  } finally {
+                    setIsSigningOut(false);
+                    setShowLogoutModal(false);
                   }
-                  safeStorage.removeItem("attendance_admin_logged");
-                  setIsLoggedIn(false);
-                  setShowLogoutModal(false);
                 }}
-                className="flex-1 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-[11px] font-black transition-all cursor-pointer text-center"
+                className="flex-1 py-2 bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white rounded-xl text-[11px] font-black transition-all cursor-pointer text-center"
               >
-                Keluar
+                {isSigningOut ? "Menyimpan..." : "Keluar"}
               </button>
             </div>
           </div>

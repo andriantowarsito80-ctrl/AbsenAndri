@@ -19,6 +19,7 @@ import {
   Search,
   RotateCcw,
 } from "lucide-react";
+import { MagneticButton, SpotlightCard, TiltCard, ScrollReveal } from "./InteractiveFX";
 
 interface DashboardTabProps {
   profile: SchoolProfile;
@@ -26,6 +27,7 @@ interface DashboardTabProps {
   records: AttendanceRecord[];
   onUpdateProfile: (updated: Partial<SchoolProfile>) => void;
   onNavigateToTab: (index: number) => void;
+  isReadOnly?: boolean;
 }
 
 export default function DashboardTab({
@@ -34,6 +36,7 @@ export default function DashboardTab({
   records,
   onUpdateProfile,
   onNavigateToTab,
+  isReadOnly = false,
 }: DashboardTabProps) {
   const [time, setTime] = useState<Date>(new Date());
   
@@ -168,6 +171,7 @@ export default function DashboardTab({
   return (
     <div className="space-y-6" id="dashboard-tab">
       {/* Top Welcome Panel */}
+      <ScrollReveal distance={14}>
       <div className="flex flex-col lg:flex-row gap-6 p-1 border-b border-gray-100 pb-5">
         <div className="flex-1 space-y-2">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-50 text-blue-600 text-xs font-semibold">
@@ -206,8 +210,9 @@ export default function DashboardTab({
             <select
               id="semester-select"
               value={profile.semester}
+              disabled={isReadOnly}
               onChange={(e) => onUpdateProfile({ semester: e.target.value as "Ganjil" | "Genap" })}
-              className="px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-sm font-medium focus:ring-2 focus:ring-blue-500 focus:outline-none"
+              className="px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-sm font-medium focus:ring-2 focus:ring-blue-500 focus:outline-none disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed"
             >
               <option value="Ganjil">Ganjil</option>
               <option value="Genap">Genap</option>
@@ -219,8 +224,9 @@ export default function DashboardTab({
             <select
               id="tahun-ajaran-select"
               value={profile.tahunPelajaran}
+              disabled={isReadOnly}
               onChange={(e) => onUpdateProfile({ tahunPelajaran: e.target.value })}
-              className="px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-sm font-medium focus:ring-2 focus:ring-blue-500 focus:outline-none animate-none"
+              className="px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-sm font-medium focus:ring-2 focus:ring-blue-500 focus:outline-none animate-none disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed"
             >
               <option value="2025/2026">2025/2026</option>
               <option value="2026/2027">2026/2027</option>
@@ -229,94 +235,142 @@ export default function DashboardTab({
           </div>
         </div>
       </div>
+      </ScrollReveal>
 
       {/* Hero Widget Area (Big Clock & Jam Masuk Adjustment) */}
+      <ScrollReveal delay={80} distance={20}>
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Large Digital Clock and Jam Masuk merged column */}
-        <div id="clock-card" className="col-span-1 lg:col-span-8 bg-white rounded-2xl shadow-sm border border-slate-200 p-8 flex flex-col items-center justify-center relative overflow-hidden text-slate-800">
-          <div className="absolute top-4 left-4 bg-blue-50 text-blue-600 px-3 py-1 rounded-full text-xs font-bold">
-            WIB (Waktu Indonesia Barat)
-          </div>
-          <div className="absolute top-4 right-4 text-xs font-semibold text-slate-450 flex items-center gap-1">
-            <Calendar className="w-3.5 h-3.5 text-blue-550" />
-            {formatIndonesianDate(time)}
+        <SpotlightCard
+          id="clock-card"
+          spotlightColor="rgba(125, 211, 252, 0.22)"
+          spotlightSize={360}
+          className="col-span-1 lg:col-span-8 bg-gradient-to-br from-blue-600 via-blue-700 to-indigo-800 rounded-2xl shadow-lg shadow-blue-900/15 border border-blue-500/30 p-8 text-white"
+        >
+          <div className="flex flex-col items-center justify-center h-full relative">
+          <div className="absolute -top-24 -right-24 w-48 h-48 rounded-full bg-white/10 blur-2xl pointer-events-none" />
+          <div className="absolute -bottom-24 -left-24 w-48 h-48 rounded-full bg-cyan-300/15 blur-2xl pointer-events-none" />
+
+          <div className="relative z-10 w-full flex flex-wrap items-center justify-between gap-2 mb-4">
+            <div className="bg-white/15 backdrop-blur-sm border border-white/20 text-white px-3 py-1 rounded-full text-xs font-bold">
+              WIB (Waktu Indonesia Barat)
+            </div>
+            <div className="text-xs font-semibold text-blue-100 flex items-center gap-1.5">
+              <Calendar className="w-3.5 h-3.5 text-cyan-200" />
+              {formatIndonesianDate(time)}
+            </div>
           </div>
 
-          <div className="text-[64px] md:text-[76px] font-mono font-bold tracking-tighter text-slate-800 leading-none select-none my-6">
+          <div className="relative z-10 text-[58px] sm:text-[68px] md:text-[78px] font-mono font-bold tracking-tight text-white leading-none select-none my-4 drop-shadow-sm tabular-nums">
             {formatTime(time)}
           </div>
 
-          <div className="w-full mt-4 flex flex-col sm:flex-row items-center justify-center gap-4 py-3 px-6 bg-slate-50 rounded-2xl border border-slate-100">
-            <span className="text-xs font-bold text-slate-500 uppercase">Batasan Jam Masuk:</span>
-            <div className="flex items-center gap-2">
-              <input 
-                type="time" 
-                value={profile.jamMasuk} 
+          <div className="relative z-10 w-full mt-4 flex flex-col sm:flex-row items-center justify-center gap-3 py-3 px-6 bg-white/12 backdrop-blur-sm rounded-2xl border border-white/20">
+            <span className="text-xs font-bold text-blue-100 uppercase tracking-wide flex items-center gap-1.5">
+              <Clock className="w-3.5 h-3.5 text-cyan-200" />
+              Batasan Jam Masuk:
+            </span>
+            <div className="flex flex-wrap items-center justify-center gap-2.5">
+              <input
+                type="time"
+                value={profile.jamMasuk}
+                disabled={isReadOnly}
                 onChange={(e) => onUpdateProfile({ jamMasuk: e.target.value })}
-                className="bg-white border border-slate-300 rounded-md px-2 py-1 text-lg font-bold text-blue-600 shadow-inner outline-none focus:ring-1 focus:focus:ring-blue-500"
+                className="bg-white border border-white/70 rounded-lg px-2.5 py-1 text-lg font-bold text-blue-700 shadow-sm outline-none focus:ring-2 focus:ring-cyan-300 disabled:bg-white/85 disabled:text-blue-900 disabled:cursor-not-allowed"
               />
-              <span className="text-xs text-slate-400 font-medium">Setiap keterlambatan tercatat otomatis</span>
+              <span className="text-xs text-blue-100/90 font-medium">
+                {isReadOnly ? "Diatur oleh Admin Sekolah" : "Setiap keterlambatan tercatat otomatis"}
+              </span>
             </div>
           </div>
-        </div>
+          </div>
+        </SpotlightCard>
 
         {/* Vertical stats stacking column */}
         <div className="col-span-1 lg:col-span-4 flex flex-col gap-4">
-          <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 flex items-center gap-4 flex-1">
-            <div className="w-12 h-12 bg-green-100 text-green-600 rounded-full flex items-center justify-center text-xl shrink-0">
-              ✅
-            </div>
-            <div>
-              <div className="flex items-center gap-1.5">
-                <p className="text-xs text-slate-400 font-bold uppercase tracking-tight">Tepat Waktu</p>
-                {selectedClass !== "all" && (
-                  <span className="text-[10px] bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded font-bold">
-                    Kelas {selectedClass}
-                  </span>
-                )}
+          <TiltCard
+            maxTilt={7}
+            spotlightColor="rgba(255, 255, 255, 0.28)"
+            className="bg-gradient-to-br from-emerald-500 to-teal-600 p-5 rounded-2xl shadow-lg shadow-emerald-600/20 border border-emerald-400/30 flex-1 text-white"
+          >
+            <div className="flex items-center gap-4 h-full relative">
+              <div className="absolute -right-6 -bottom-6 w-24 h-24 rounded-full bg-white/10 pointer-events-none" />
+              <div className="w-12 h-12 bg-white/20 backdrop-blur-sm border border-white/25 text-white rounded-2xl flex items-center justify-center shrink-0 relative z-10">
+                <CheckCircle className="w-6 h-6" />
               </div>
-              <p className="text-2xl font-bold text-slate-800">{totalOnTime} Siswa</p>
+              <div className="relative z-10 min-w-0">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <p className="text-[11px] text-emerald-50 font-bold uppercase tracking-wider">Tepat Waktu</p>
+                  {selectedClass !== "all" && (
+                    <span className="text-[10px] bg-white/20 text-white px-1.5 py-0.5 rounded font-bold">
+                      Kelas {selectedClass}
+                    </span>
+                  )}
+                </div>
+                <p className="text-2xl font-extrabold text-white tracking-tight tabular-nums">{totalOnTime} Siswa</p>
+              </div>
             </div>
-          </div>
+          </TiltCard>
 
-          <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 flex items-center gap-4 flex-1">
-            <div className="w-12 h-12 bg-amber-100 text-amber-600 rounded-full flex items-center justify-center text-xl shrink-0">
-              ⏰
-            </div>
-            <div>
-              <div className="flex items-center gap-1.5">
-                <p className="text-xs text-slate-400 font-bold uppercase tracking-tight">Terlambat</p>
-                {selectedClass !== "all" && (
-                  <span className="text-[10px] bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded font-bold">
-                    Kelas {selectedClass}
-                  </span>
-                )}
+          <TiltCard
+            maxTilt={7}
+            spotlightColor="rgba(255, 255, 255, 0.28)"
+            className="bg-gradient-to-br from-amber-500 to-orange-500 p-5 rounded-2xl shadow-lg shadow-amber-500/20 border border-amber-400/30 flex-1 text-white"
+          >
+            <div className="flex items-center gap-4 h-full relative">
+              <div className="absolute -right-6 -bottom-6 w-24 h-24 rounded-full bg-white/10 pointer-events-none" />
+              <div className="w-12 h-12 bg-white/20 backdrop-blur-sm border border-white/25 text-white rounded-2xl flex items-center justify-center shrink-0 relative z-10">
+                <AlertTriangle className="w-6 h-6" />
               </div>
-              <p className="text-2xl font-bold text-slate-800">{totalLate} Siswa</p>
+              <div className="relative z-10 min-w-0">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <p className="text-[11px] text-amber-50 font-bold uppercase tracking-wider">Terlambat</p>
+                  {selectedClass !== "all" && (
+                    <span className="text-[10px] bg-white/20 text-white px-1.5 py-0.5 rounded font-bold">
+                      Kelas {selectedClass}
+                    </span>
+                  )}
+                </div>
+                <p className="text-2xl font-extrabold text-white tracking-tight tabular-nums">{totalLate} Siswa</p>
+              </div>
             </div>
-          </div>
+          </TiltCard>
 
-          <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 flex items-center gap-4 flex-1">
-            <div className="w-12 h-12 bg-red-100 text-red-600 rounded-full flex items-center justify-center text-xl shrink-0">
-              ❌
-            </div>
-            <div>
-              <div className="flex items-center gap-1.5">
-                <p className="text-xs text-slate-400 font-bold uppercase tracking-tight font-sans">Tidak Hadir (TA)</p>
-                {selectedClass !== "all" && (
-                  <span className="text-[10px] bg-rose-100 text-rose-700 px-1.5 py-0.5 rounded font-bold">
-                    Kelas {selectedClass}
-                  </span>
-                )}
+          <TiltCard
+            maxTilt={7}
+            spotlightColor="rgba(255, 255, 255, 0.28)"
+            className="bg-gradient-to-br from-rose-500 to-red-600 p-5 rounded-2xl shadow-lg shadow-rose-500/20 border border-rose-400/30 flex-1 text-white"
+          >
+            <div className="flex items-center gap-4 h-full relative">
+              <div className="absolute -right-6 -bottom-6 w-24 h-24 rounded-full bg-white/10 pointer-events-none" />
+              <div className="w-12 h-12 bg-white/20 backdrop-blur-sm border border-white/25 text-white rounded-2xl flex items-center justify-center shrink-0 relative z-10">
+                <XCircle className="w-6 h-6" />
               </div>
-              <p className="text-2xl font-bold text-slate-800">{totalAbsent} Siswa</p>
+              <div className="relative z-10 min-w-0">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <p className="text-[11px] text-rose-50 font-bold uppercase tracking-wider font-sans">Tidak Hadir (TA)</p>
+                  {selectedClass !== "all" && (
+                    <span className="text-[10px] bg-white/20 text-white px-1.5 py-0.5 rounded font-bold">
+                      Kelas {selectedClass}
+                    </span>
+                  )}
+                </div>
+                <p className="text-2xl font-extrabold text-white tracking-tight tabular-nums">{totalAbsent} Siswa</p>
+              </div>
             </div>
-          </div>
+          </TiltCard>
         </div>
       </div>
+      </ScrollReveal>
 
       {/* Main Dashboard Interactive Reports Area */}
-      <div className="bg-white rounded-2xl p-6 shadow-md border border-slate-100 space-y-6">
+      <ScrollReveal delay={140} distance={22}>
+      <SpotlightCard
+        spotlightColor="rgba(59, 130, 246, 0.08)"
+        spotlightSize={420}
+        className="bg-white rounded-2xl p-6 shadow-md border border-slate-100"
+      >
+        <div className="space-y-6">
         {/* Header and Filter Selectors for Histogram & Stats */}
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-slate-100 pb-4">
           <div className="space-y-1">
@@ -376,7 +430,7 @@ export default function DashboardTab({
             </div>
 
             {selectedClass !== "all" && (
-              <button
+              <MagneticButton
                 type="button"
                 onClick={() => {
                   setSelectedClass("all");
@@ -388,66 +442,90 @@ export default function DashboardTab({
               >
                 <RotateCcw className="w-3 h-3" />
                 Reset Filter
-              </button>
+              </MagneticButton>
             )}
           </div>
         </div>
 
         {/* Global / Filtered Summary Stats Widgets */}
-        <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-          <div className="bg-blue-50/50 rounded-xl p-4 border border-blue-100 flex items-center gap-3">
-            <div className="p-2.5 rounded-lg bg-blue-500 text-white shadow-sm">
-              <Users className="w-5 h-5" />
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <TiltCard
+            maxTilt={6}
+            spotlightColor="rgba(59, 130, 246, 0.16)"
+            className="bg-gradient-to-br from-blue-50 to-indigo-100/70 rounded-xl p-4 border border-blue-200/80 shadow-xs"
+          >
+            <div className="flex items-center gap-3">
+              <div className="p-2.5 rounded-lg bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-sm">
+                <Users className="w-5 h-5" />
+              </div>
+              <div>
+                <span className="text-[11px] font-bold text-blue-700 block">
+                  {selectedClass === "all" ? "TOTAL SISWA TERDAFTAR" : `TOTAL SISWA KELAS ${selectedClass}`}
+                </span>
+                <span className="text-lg font-extrabold font-mono text-blue-950">{totalSiswaActive}</span>
+                <span className="text-[10px] text-blue-700/80 block">
+                  {selectedClass === "all" ? "Siswa Aktif Seluruh Kelas" : `Siswa Aktif Kelas ${selectedClass}`}
+                </span>
+              </div>
             </div>
-            <div>
-              <span className="text-[11px] font-bold text-blue-500 block">
-                {selectedClass === "all" ? "TOTAL SISWA TERDAFTAR" : `TOTAL SISWA KELAS ${selectedClass}`}
-              </span>
-              <span className="text-lg font-extrabold font-mono text-blue-950">{totalSiswaActive}</span>
-              <span className="text-[10px] text-slate-500 block">
-                {selectedClass === "all" ? "Siswa Aktif Seluruh Kelas" : `Siswa Aktif Kelas ${selectedClass}`}
-              </span>
-            </div>
-          </div>
-          
-          <div className="bg-emerald-50/50 rounded-xl p-4 border border-emerald-100 flex items-center gap-3">
-            <div className="p-2.5 rounded-lg bg-emerald-500 text-white shadow-sm">
-              <CheckCircle className="w-5 h-5" />
-            </div>
-            <div>
-              <span className="text-[11px] font-bold text-emerald-600 block">TEPAT WAKTU (H)</span>
-              <span className="text-lg font-extrabold font-mono text-emerald-950">{totalOnTime}</span>
-              <span className="text-[10px] text-slate-500 block">
-                {totalSiswaActive > 0 ? Math.round((totalOnTime / totalSiswaActive) * 100) : 0}% Hadir Lebih Awal
-              </span>
-            </div>
-          </div>
+          </TiltCard>
 
-          <div className="bg-amber-50/50 rounded-xl p-4 border border-amber-100 flex items-center gap-3">
-            <div className="p-2.5 rounded-lg bg-amber-500 text-white shadow-sm">
-              <AlertTriangle className="w-5 h-5" />
+          <TiltCard
+            maxTilt={6}
+            spotlightColor="rgba(16, 185, 129, 0.16)"
+            className="bg-gradient-to-br from-emerald-50 to-teal-100/70 rounded-xl p-4 border border-emerald-200/80 shadow-xs"
+          >
+            <div className="flex items-center gap-3">
+              <div className="p-2.5 rounded-lg bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-sm">
+                <CheckCircle className="w-5 h-5" />
+              </div>
+              <div>
+                <span className="text-[11px] font-bold text-emerald-700 block">TEPAT WAKTU (H)</span>
+                <span className="text-lg font-extrabold font-mono text-emerald-950">{totalOnTime}</span>
+                <span className="text-[10px] text-emerald-700/80 block">
+                  {totalSiswaActive > 0 ? Math.round((totalOnTime / totalSiswaActive) * 100) : 0}% Hadir Lebih Awal
+                </span>
+              </div>
             </div>
-            <div>
-              <span className="text-[11px] font-bold text-amber-600 block">TERLAMBAT (DT)</span>
-              <span className="text-lg font-extrabold font-mono text-amber-950">{totalLate}</span>
-              <span className="text-[10px] text-slate-500 block">
-                {totalSiswaActive > 0 ? Math.round((totalLate / totalSiswaActive) * 100) : 0}% Diatas Jam Masuk
-              </span>
-            </div>
-          </div>
+          </TiltCard>
 
-          <div className="bg-rose-50/50 rounded-xl p-4 border border-rose-100 flex items-center gap-3">
-            <div className="p-2.5 rounded-lg bg-rose-500 text-white shadow-sm">
-              <XCircle className="w-5 h-5" />
+          <TiltCard
+            maxTilt={6}
+            spotlightColor="rgba(245, 158, 11, 0.18)"
+            className="bg-gradient-to-br from-amber-50 to-orange-100/70 rounded-xl p-4 border border-amber-200/80 shadow-xs"
+          >
+            <div className="flex items-center gap-3">
+              <div className="p-2.5 rounded-lg bg-gradient-to-br from-amber-500 to-orange-500 text-white shadow-sm">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div>
+                <span className="text-[11px] font-bold text-amber-700 block">TERLAMBAT (DT)</span>
+                <span className="text-lg font-extrabold font-mono text-amber-950">{totalLate}</span>
+                <span className="text-[10px] text-amber-700/80 block">
+                  {totalSiswaActive > 0 ? Math.round((totalLate / totalSiswaActive) * 100) : 0}% Diatas Jam Masuk
+                </span>
+              </div>
             </div>
-            <div>
-              <span className="text-[11px] font-bold text-rose-600 block">TIDAK BERABSEN (TA)</span>
-              <span className="text-lg font-extrabold font-mono text-rose-950">{totalAbsent}</span>
-              <span className="text-[10px] text-slate-500 block">
-                {totalSiswaActive > 0 ? Math.round((totalAbsent / totalSiswaActive) * 100) : 0}% Tanpa Rekam
-              </span>
+          </TiltCard>
+
+          <TiltCard
+            maxTilt={6}
+            spotlightColor="rgba(244, 63, 94, 0.16)"
+            className="bg-gradient-to-br from-rose-50 to-red-100/70 rounded-xl p-4 border border-rose-200/80 shadow-xs"
+          >
+            <div className="flex items-center gap-3">
+              <div className="p-2.5 rounded-lg bg-gradient-to-br from-rose-500 to-red-600 text-white shadow-sm">
+                <XCircle className="w-5 h-5" />
+              </div>
+              <div>
+                <span className="text-[11px] font-bold text-rose-700 block">TIDAK BERABSEN (TA)</span>
+                <span className="text-lg font-extrabold font-mono text-rose-950">{totalAbsent}</span>
+                <span className="text-[10px] text-rose-700/80 block">
+                  {totalSiswaActive > 0 ? Math.round((totalAbsent / totalSiswaActive) * 100) : 0}% Tanpa Rekam
+                </span>
+              </div>
             </div>
-          </div>
+          </TiltCard>
         </div>
 
         {/* Custom Histogram Chart */}
@@ -501,7 +579,7 @@ export default function DashboardTab({
 
               {/* The Histogram bar items */}
               <div className={`grid grid-cols-1 ${selectedClass === "all" ? "md:grid-cols-2 lg:grid-cols-3" : "md:grid-cols-1 max-w-xl"} gap-6`}>
-                {displayedStatsPerClass.map((clsItem) => {
+                {displayedStatsPerClass.map((clsItem, idx) => {
                   const maxVal = clsItem.totalSiswa || 1;
                   // Compute proportional pixel widths/heights
                   const onTimePercent = (clsItem.onTime / maxVal) * 100;
@@ -509,26 +587,30 @@ export default function DashboardTab({
                   const absentPercent = (clsItem.absent / maxVal) * 100;
 
                   return (
-                    <div 
-                      key={clsItem.kelas} 
-                      className={`border rounded-xl p-4 transition-all space-y-3 ${
+                    <ScrollReveal key={clsItem.kelas} delay={Math.min(idx % 6, 5) * 45} distance={14}>
+                    <TiltCard
+                      maxTilt={4}
+                      spotlightColor="rgba(59, 130, 246, 0.14)"
+                      className={`border rounded-xl p-4 transition-colors h-full ${
                         selectedClass === clsItem.kelas
-                          ? "border-blue-300 bg-blue-50/30 ring-2 ring-blue-500/20 shadow-sm"
-                          : "border-slate-100 bg-slate-50/60 hover:bg-slate-50"
+                          ? "border-blue-300 bg-blue-50/40 ring-2 ring-blue-500/20 shadow-sm"
+                          : "border-slate-200/70 bg-gradient-to-br from-white to-slate-50/90 hover:border-blue-200"
                       }`}
                     >
+                      <div className="space-y-3">
                       <div className="flex justify-between items-center">
                         <div className="flex items-center gap-2">
                           <span className="font-bold text-slate-800 text-sm">Kelas {clsItem.kelas}</span>
                           {selectedClass === "all" && (
-                            <button
+                            <MagneticButton
                               type="button"
+                              strength={0.18}
                               onClick={() => setSelectedClass(clsItem.kelas)}
                               className="text-[10px] text-blue-600 hover:text-blue-800 font-bold bg-blue-50 px-2 py-0.5 rounded cursor-pointer transition-colors"
                               title={`Filter hanya Kelas ${clsItem.kelas}`}
                             >
                               Pilih Kelas Ini →
-                            </button>
+                            </MagneticButton>
                           )}
                         </div>
                         <span className="text-xs bg-slate-200/70 text-slate-700 px-2 py-0.5 rounded-full font-semibold">
@@ -539,8 +621,8 @@ export default function DashboardTab({
                       {/* Cumulative bar layout */}
                       <div className="h-6 w-full rounded-lg bg-slate-200 overflow-hidden flex shadow-inner">
                         {clsItem.onTime > 0 && (
-                          <div 
-                            style={{ width: `${onTimePercent}%` }} 
+                          <div
+                            style={{ width: `${onTimePercent}%` }}
                             title={`Tepat waktu: ${clsItem.onTime} siswa`}
                             className="bg-emerald-500 h-full flex items-center justify-center text-[10px] text-white font-bold transition-all"
                           >
@@ -548,8 +630,8 @@ export default function DashboardTab({
                           </div>
                         )}
                         {clsItem.late > 0 && (
-                          <div 
-                            style={{ width: `${latePercent}%` }} 
+                          <div
+                            style={{ width: `${latePercent}%` }}
                             title={`Terlambat: ${clsItem.late} siswa`}
                             className="bg-amber-500 h-full flex items-center justify-center text-[10px] text-white font-bold transition-all"
                           >
@@ -557,8 +639,8 @@ export default function DashboardTab({
                           </div>
                         )}
                         {clsItem.absent > 0 && (
-                          <div 
-                            style={{ width: `${absentPercent}%` }} 
+                          <div
+                            style={{ width: `${absentPercent}%` }}
                             title={`Alpa: ${clsItem.absent} siswa`}
                             className="bg-rose-400 h-full flex items-center justify-center text-[10px] text-white font-bold transition-all"
                           >
@@ -588,7 +670,9 @@ export default function DashboardTab({
                         <span>Persentase Kehadiran</span>
                         <span className="font-bold text-slate-800">{clsItem.presentPercent}%</span>
                       </div>
-                    </div>
+                      </div>
+                    </TiltCard>
+                    </ScrollReveal>
                   );
                 })}
               </div>
@@ -725,7 +809,9 @@ export default function DashboardTab({
             </div>
           )}
         </div>
-      </div>
+        </div>
+      </SpotlightCard>
+      </ScrollReveal>
 
     </div>
   );

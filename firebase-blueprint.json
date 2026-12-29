@@ -7,14 +7,21 @@
       "properties": {
         "nis": {
           "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
           "description": "Unique Student Identification Number"
         },
         "nama": {
           "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
           "description": "Student's Full Name"
         },
         "kelas": {
           "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
           "description": "Student's Class"
         }
       },
@@ -27,22 +34,35 @@
       "properties": {
         "id": {
           "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
           "description": "Unique Record Identifier"
         },
         "nis": {
           "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
           "description": "Student Identification Number"
         },
         "nama": {
           "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
           "description": "Student's Name"
         },
         "kelas": {
           "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
           "description": "Student's Class"
         },
         "waktuAbsensi": {
           "type": "string",
+          "minLength": 10,
+          "maxLength": 32,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}$",
           "description": "Timestamp of attendance in format YYYY-MM-DD HH:mm:ss"
         },
         "keterangan": {
@@ -52,7 +72,7 @@
         },
         "menitTerlambat": {
           "type": "number",
-          "description": "Lateness duration in minutes"
+          "description": "Lateness duration in minutes (0 to 1440)"
         }
       },
       "required": ["id", "nis", "nama", "kelas", "waktuAbsensi", "keterangan", "menitTerlambat"]
@@ -63,58 +83,180 @@
       "type": "object",
       "properties": {
         "namaSekolah": {
-          "type": "string"
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
         },
         "npsn": {
-          "type": "string"
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30
         },
         "status": {
-          "type": "string"
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30
         },
         "namaKepalaSekolah": {
-          "type": "string"
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
         },
         "semester": {
           "type": "string",
           "enum": ["Ganjil", "Genap"]
         },
         "tahunPelajaran": {
-          "type": "string"
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 20
         },
         "jamMasuk": {
-          "type": "string"
+          "type": "string",
+          "pattern": "^[0-9]{2}:[0-9]{2}$",
+          "maxLength": 5
         },
         "logo": {
-          "type": "string"
+          "type": "string",
+          "maxLength": 600000
         },
         "background": {
-          "type": "string"
+          "type": "string",
+          "maxLength": 600000
         },
         "googleSheetsUrl": {
-          "type": "string"
+          "type": "string",
+          "maxLength": 500
         },
         "googleAppsScriptUrl": {
-          "type": "string"
+          "type": "string",
+          "maxLength": 500
         },
         "holidayRanges": {
-          "type": "array"
+          "type": "array",
+          "description": "Bounded array of special holiday ranges (max 100 items)"
         }
       },
       "required": ["namaSekolah", "npsn", "status", "namaKepalaSekolah", "semester", "tahunPelajaran", "jamMasuk"]
+    },
+    "AuthorizedUser": {
+      "title": "AuthorizedUser",
+      "description": "Allowlisted Google account permitted to access SIMANJA with an assigned RBAC role",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 160,
+          "pattern": "^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$",
+          "description": "Verified lowercase Google account email (matches document ID)"
+        },
+        "nama": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Display name or position label for supervision"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "petugas"],
+          "description": "RBAC role: admin (full access) or petugas (Dashboard, Scanner, Live Report only)"
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether account access is currently active"
+        },
+        "addedBy": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "updatedAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "lastLoginAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500
+        }
+      },
+      "required": ["email", "nama", "role", "active"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable security and activity audit log entry",
+      "type": "object",
+      "properties": {
+        "actorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "actorEmail": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 160,
+          "pattern": "^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$"
+        },
+        "actorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "actorRole": {
+          "type": "string",
+          "enum": ["admin", "petugas"]
+        },
+        "action": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "details": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400
+        },
+        "createdAt": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 40
+        },
+        "timestamp": {
+          "type": "string",
+          "description": "Firestore server timestamp (validated against request.time in rules)"
+        }
+      },
+      "required": ["actorUid", "actorEmail", "actorName", "actorRole", "action", "details", "createdAt", "timestamp"]
     }
   },
   "firestore": {
     "/students/{nis}": {
       "schema": "Student",
-      "description": "School students directory"
+      "description": "School students directory (read by admin & petugas; write by admin only)"
     },
     "/records/{recordId}": {
       "schema": "AttendanceRecord",
-      "description": "Attendance history logs"
+      "description": "Attendance history logs (read by admin & petugas; petugas may create H/DT scan records only; update/delete admin only)"
     },
     "/school/{profileId}": {
       "schema": "SchoolProfile",
-      "description": "School general profile information"
+      "description": "School general profile information (get by admin & petugas; write by admin only)"
+    },
+    "/authorized_users/{emailKey}": {
+      "schema": "AuthorizedUser",
+      "description": "Google account allowlist and role assignment (self-get by verified owner; list & write by admin only)"
+    },
+    "/audit_logs/{logId}": {
+      "schema": "AuditLog",
+      "description": "Immutable oversight audit trail (create by verified authorized user for self; read by admin only; update/delete forbidden)"
     }
   }
 }

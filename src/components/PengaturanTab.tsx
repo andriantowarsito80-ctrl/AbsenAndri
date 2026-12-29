@@ -4,10 +4,9 @@
  */
 
 import React, { useState } from "react";
-import { SchoolProfile, HolidayRange } from "../types";
-import { Plus, Trash2, Save, Upload, FileText, Image, ShieldAlert, User, Key, Lock, RefreshCw, Eye, EyeOff, Check, Download, QrCode } from "lucide-react";
-import { QRCodeCanvas } from "qrcode.react";
-import { safeStorage } from "../utils/storage";
+import { SchoolProfile, HolidayRange, UserRole } from "../types";
+import { Plus, Trash2, Save, FileText, Image, ShieldAlert, User } from "lucide-react";
+import AccessControlPanel from "./AccessControlPanel";
 
 interface PengaturanTabProps {
   profile: SchoolProfile;
@@ -21,6 +20,7 @@ interface PengaturanTabProps {
   adminPhoto: string;
   onUpdateAdminPhoto: (photo: string) => void;
   onClearAllRecords?: () => void;
+  currentRole: UserRole;
 }
 
 export default function PengaturanTab({
@@ -35,6 +35,7 @@ export default function PengaturanTab({
   adminPhoto,
   onUpdateAdminPhoto,
   onClearAllRecords,
+  currentRole,
 }: PengaturanTabProps) {
   // Input fields for School profile
   const [namaSekolah, setNamaSekolah] = useState(profile.namaSekolah);
@@ -60,76 +61,6 @@ export default function PengaturanTab({
   const [holidayError, setHolidayError] = useState("");
 
   const [copiedSuccess, setCopiedSuccess] = useState(false);
-
-  // Password management states
-  const [currentPassword, setCurrentPassword] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [showCurrentPass, setShowCurrentPass] = useState(false);
-  const [showNewPass, setShowNewPass] = useState(false);
-  const [passwordError, setPasswordError] = useState("");
-  const [passwordSuccess, setPasswordSuccess] = useState("");
-
-  // QR Auth management states
-  const [adminQrKey, setAdminQrKey] = useState(() => {
-    const key = safeStorage.getItem("absensi_admin_qr_key");
-    if (key) return key;
-    const generated = "AD_QR_" + Math.random().toString(36).substring(2, 10).toUpperCase();
-    safeStorage.setItem("absensi_admin_qr_key", generated);
-    return generated;
-  });
-  const [qrTokenSuccess, setQrTokenSuccess] = useState("");
-
-  const handleSaveNewPassword = (e: React.FormEvent) => {
-    e.preventDefault();
-    setPasswordError("");
-    setPasswordSuccess("");
-
-    const storedPass = safeStorage.getItem("absensi_admin_password") || "admin123";
-
-    if (currentPassword !== storedPass) {
-      setPasswordError("Password lama (saat ini) salah!");
-      return;
-    }
-
-    if (newPassword.length < 5) {
-      setPasswordError("Password baru harus minimal 5 karakter!");
-      return;
-    }
-
-    if (newPassword !== confirmPassword) {
-      setPasswordError("Konfirmasi password baru tidak cocok!");
-      return;
-    }
-
-    safeStorage.setItem("absensi_admin_password", newPassword);
-    setPasswordSuccess("Password administrator sukses diperbarui!");
-    setCurrentPassword("");
-    setNewPassword("");
-    setConfirmPassword("");
-  };
-
-  const handleRegenerateQrToken = () => {
-    const generated = "AD_QR_" + Math.random().toString(36).substring(2, 10).toUpperCase();
-    safeStorage.setItem("absensi_admin_qr_key", generated);
-    setAdminQrKey(generated);
-    setQrTokenSuccess("Token QR Code login admin yang baru berhasil disinkronkan!");
-    setTimeout(() => setQrTokenSuccess(""), 4000);
-  };
-
-  const handleDownloadAdminQr = () => {
-    const canvas = document.getElementById("admin-qr-canvas-element") as HTMLCanvasElement;
-    if (!canvas) return;
-    try {
-      const dataUrl = canvas.toDataURL("image/png");
-      const link = document.createElement("a");
-      link.download = `QR_Akses_Admin_${adminQrKey}.png`;
-      link.href = dataUrl;
-      link.click();
-    } catch (err) {
-      console.error("Gagal mengunduh QR Code Admin:", err);
-    }
-  };
 
   // Handle saving primary school Profile data
   const handleSaveProfile = (e: React.FormEvent) => {
@@ -442,180 +373,11 @@ export default function PengaturanTab({
             </form>
           </div>
 
-          {/* Card Form Ganti Password */}
-          <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-6">
-            <h3 className="text-md font-bold text-slate-800 mb-4 flex items-center gap-2 border-b border-slate-100 pb-2">
-              <Key className="w-5 h-5 text-amber-500" /> Keamanan & Ubah Password Admin
-            </h3>
-            
-            <p className="text-xs text-slate-500 mb-4">
-              Silakan ubah password default login sistem administrator demi keamanan pangkalan data absensi. Password baru minimal harus terdiri dari 5 karakter.
-            </p>
-
-            <form onSubmit={handleSaveNewPassword} className="space-y-4">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                {/* Current Password */}
-                <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-slate-500 uppercase">Password Saat Ini</label>
-                  <div className="relative">
-                    <Lock className="absolute left-3.5 top-3 w-4 h-4 text-slate-400" />
-                    <input
-                      id="current-pwd-input"
-                      type={showCurrentPass ? "text" : "password"}
-                      required
-                      value={currentPassword}
-                      onChange={(e) => {
-                        setCurrentPassword(e.target.value);
-                        setPasswordError("");
-                        setPasswordSuccess("");
-                      }}
-                      placeholder="••••••••"
-                      className="w-full pl-10 pr-10 py-2.5 bg-slate-50 border border-slate-200 focus:border-indigo-600 focus:bg-white rounded-xl text-xs font-semibold focus:outline-none"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowCurrentPass(!showCurrentPass)}
-                      className="absolute right-3 top-3 text-slate-400 hover:text-slate-600 p-0.5"
-                    >
-                      {showCurrentPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
-                  </div>
-                </div>
-
-                {/* New Password */}
-                <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-slate-500 uppercase">Password Baru</label>
-                  <div className="relative">
-                    <Lock className="absolute left-3.5 top-3 w-4 h-4 text-slate-400" />
-                    <input
-                      id="new-pwd-input"
-                      type={showNewPass ? "text" : "password"}
-                      required
-                      value={newPassword}
-                      onChange={(e) => {
-                        setNewPassword(e.target.value);
-                        setPasswordError("");
-                        setPasswordSuccess("");
-                      }}
-                      placeholder="Minimal 5 karakter..."
-                      className="w-full pl-10 pr-10 py-2.5 bg-slate-50 border border-slate-200 focus:border-indigo-600 focus:bg-white rounded-xl text-xs font-semibold focus:outline-none"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowNewPass(!showNewPass)}
-                      className="absolute right-3 top-3 text-slate-400 hover:text-slate-600 p-0.5"
-                    >
-                      {showNewPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
-                  </div>
-                </div>
-
-                {/* Confirm Password */}
-                <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-slate-500 uppercase">Konfirmasi Password Baru</label>
-                  <div className="relative">
-                    <Lock className="absolute left-3.5 top-3 w-4 h-4 text-slate-400" />
-                    <input
-                      id="confirm-pwd-input"
-                      type={showNewPass ? "text" : "password"}
-                      required
-                      value={confirmPassword}
-                      onChange={(e) => {
-                        setConfirmPassword(e.target.value);
-                        setPasswordError("");
-                        setPasswordSuccess("");
-                      }}
-                      placeholder="Ketik ulang password baru..."
-                      className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 focus:border-indigo-600 focus:bg-white rounded-xl text-xs font-semibold focus:outline-none"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {passwordError && (
-                <div className="bg-rose-50 text-rose-700 p-2.5 rounded-lg text-xs font-bold border border-rose-105 flex items-center gap-1.5 animate-pulse">
-                  <ShieldAlert className="w-4 h-4 text-rose-600 shrink-0" /> {passwordError}
-                </div>
-              )}
-
-              {passwordSuccess && (
-                <div className="bg-emerald-50 text-emerald-800 p-2.5 rounded-lg text-xs font-bold border border-emerald-150 flex items-center gap-1.5">
-                  <Check className="w-4 h-4 text-emerald-600 shrink-0" /> {passwordSuccess}
-                </div>
-              )}
-
-              <div className="pt-2 flex justify-end">
-                <button
-                  id="btn-change-password-submit"
-                  type="submit"
-                  className="flex items-center gap-1.5 px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-bold shadow-sm transition-all cursor-pointer"
-                >
-                  <Save className="w-3.5 h-3.5" /> Simpan Password Baru
-                </button>
-              </div>
-            </form>
-          </div>
-
-          {/* Card QR Code Login Admin */}
-          <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-6">
-            <h3 className="text-md font-bold text-slate-800 mb-4 flex items-center gap-2 border-b border-slate-100 pb-2">
-              <QrCode className="w-5 h-5 text-emerald-600" /> 🔐 Lembar QR Code Akses Login Admin
-            </h3>
-            
-            <p className="text-xs text-slate-500 mb-4">
-              Unduh dan simpan QR Code akses otentikasi di bawah ini untuk digunakan pada tab <span className="font-extrabold text-indigo-600">Scan QR Admin</span> di layar login. Amankan lembaran gambar cetakan ini agar hanya Anda sebagai admin yang memegang QR Code ini.
-            </p>
-
-            <div className="flex flex-col md:flex-row gap-6 bg-slate-50 p-5 rounded-2xl border border-slate-150 items-center">
-              {/* QR Code Canvas container */}
-              <div className="bg-white p-4 rounded-xl border border-slate-200/60 shadow-xs flex items-center justify-center">
-                <QRCodeCanvas 
-                  id="admin-qr-canvas-element"
-                  value={`ADMIN_KEY:${adminQrKey}`}
-                  size={150}
-                  level="H"
-                  includeMargin={true}
-                />
-              </div>
-
-              {/* QR Details */}
-              <div className="flex-1 space-y-3.5 text-center md:text-left w-full">
-                <div>
-                  <span className="text-[10px] font-black uppercase text-slate-400 tracking-wider">Token Otorisasi Aktif:</span>
-                  <div className="bg-slate-200/60 px-3 py-1.5 rounded-lg font-mono text-[10px] font-bold text-slate-700 mt-1 flex items-center justify-between gap-2 overflow-x-auto max-w-full">
-                    <span>ADMIN_KEY:{adminQrKey}</span>
-                  </div>
-                </div>
-
-                {qrTokenSuccess && (
-                  <div className="bg-emerald-50 text-[10px] text-emerald-800 p-2 rounded-lg font-bold border border-emerald-150-fadeIn">
-                    {qrTokenSuccess}
-                  </div>
-                )}
-
-                <div className="flex flex-wrap gap-2.5 justify-center md:justify-start">
-                  <button
-                    id="btn-download-admin-qr"
-                    type="button"
-                    onClick={handleDownloadAdminQr}
-                    className="flex items-center gap-1.5 px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-2xs transition-colors cursor-pointer"
-                  >
-                    <Download className="w-3.5 h-3.5" /> Unduh QR Akses
-                  </button>
-
-                  <button
-                    id="btn-regenerate-admin-qr"
-                    type="button"
-                    onClick={handleRegenerateQrToken}
-                    className="flex items-center gap-1.5 px-3 py-2 bg-slate-250 hover:bg-slate-300 text-slate-700 rounded-xl text-xs font-bold transition-colors cursor-pointer border border-slate-300"
-                    title="Buat ulang token QR baru jika lembar QR lama hilang atau dicuri"
-                  >
-                    <RefreshCw className="w-3.5 h-3.5" /> Buat Token Baru
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
+          {/* RBAC Google Account Access Control & Audit Trail */}
+          <AccessControlPanel
+            currentRole={currentRole}
+            currentUserName={adminName}
+          />
 
           {/* Card Form Hari Libur */}
           <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-6">
@@ -762,7 +524,18 @@ export default function PengaturanTab({
                 <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block">2. BACKGROUND LATAR APLIKASI</span>
                 
                 {/* Visual control select presets */}
-                <div className="grid grid-cols-2 gap-2 text-xs font-bold text-slate-600">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs font-bold text-slate-600">
+                  <button
+                    id="btn-preset-abu-elegan"
+                    onClick={() => onUpdateAppBg("color", "bg-[#c6c9d1]", null)}
+                    className={`py-2 px-3 border rounded-xl flex items-center justify-center gap-1.5 cursor-pointer ${
+                      bgType === "color" && bgColor === "bg-[#c6c9d1]" ? "bg-blue-600 border-blue-600 text-white" : "bg-slate-50 border-slate-200 hover:bg-slate-100"
+                    }`}
+                  >
+                    <span className="w-3 h-3 rounded-full bg-[#c6c9d1] border border-slate-400/60 shrink-0" />
+                    Abu-Abu Elegan
+                  </button>
+
                   <button
                     id="btn-preset-default"
                     onClick={() => onUpdateAppBg("default", "", null)}
