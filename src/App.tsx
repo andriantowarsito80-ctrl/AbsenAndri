@@ -104,9 +104,21 @@ export default function App() {
     return generateInitialAttendance();
   });
 
-  // Background configurations
+  // Background configurations (defaults to Indonesian Batik motif)
+  const BATIK_BG_URL = "/assets/aistudio/image_4db71a92.png";
   const [bgType, setBgType] = useState<"default" | "color" | "custom">(() => {
-    return (safeStorage.getItem("absensi_bg_type") as any) || "color";
+    const savedType = safeStorage.getItem("absensi_bg_type") as "default" | "color" | "custom" | null;
+    const savedColor = safeStorage.getItem("absensi_bg_color");
+    if (
+      !savedType ||
+      (savedType === "color" &&
+        (!savedColor ||
+          savedColor === "bg-[#c6c9d1]" ||
+          savedColor === "bg-gradient-to-tr from-slate-50 via-blue-50/20 to-slate-100/50"))
+    ) {
+      return "custom";
+    }
+    return savedType;
   });
   const [bgColor, setBgColor] = useState(() => {
     const saved = safeStorage.getItem("absensi_bg_color");
@@ -116,7 +128,20 @@ export default function App() {
     return saved;
   });
   const [bgImage, setBgImage] = useState<string | null>(() => {
-    return safeStorage.getItem("absensi_bg_image") || null;
+    const savedType = safeStorage.getItem("absensi_bg_type");
+    const savedImg = safeStorage.getItem("absensi_bg_image");
+    const savedColor = safeStorage.getItem("absensi_bg_color");
+    if (savedImg) return savedImg;
+    if (
+      !savedType ||
+      (savedType === "color" &&
+        (!savedColor ||
+          savedColor === "bg-[#c6c9d1]" ||
+          savedColor === "bg-gradient-to-tr from-slate-50 via-blue-50/20 to-slate-100/50"))
+    ) {
+      return BATIK_BG_URL;
+    }
+    return null;
   });
 
   // UI Control & Strict Google Auth RBAC States
@@ -1221,11 +1246,14 @@ export default function App() {
   const currentTabMeta = allTabsList.find((t) => t.id === activeTab) || allTabsList[0];
 
   // Dynamically resolve custom background layouts styles
+  const isBatikBg = bgType === "custom" && bgImage === BATIK_BG_URL;
   const appContainerStyle: React.CSSProperties = {
     backgroundAttachment: "fixed",
-    backgroundSize: "cover",
-    backgroundPosition: "center",
+    backgroundRepeat: isBatikBg ? "repeat" : "no-repeat",
+    backgroundSize: isBatikBg ? "420px auto" : "cover",
+    backgroundPosition: isBatikBg ? "top left" : "center",
     backgroundImage: bgType === "custom" && bgImage ? `url(${bgImage})` : "none",
+    backgroundColor: isBatikBg ? "#090604" : undefined,
   };
 
   const appContainerClass = bgType === "color" ? bgColor : bgType === "default" ? "bg-slate-50" : "";
@@ -1252,8 +1280,15 @@ export default function App() {
   // Auth loading / verification screen
   if (!authReady) {
     return (
-      <div className="min-h-screen bg-[#c6c9d1] flex items-center justify-center p-4 font-sans">
-        <div className="bg-white rounded-3xl px-8 py-6 shadow-xl border border-slate-200 flex items-center gap-3">
+      <div
+        className="min-h-screen bg-[#090604] flex items-center justify-center p-4 font-sans"
+        style={{
+          backgroundImage: `url(${BATIK_BG_URL})`,
+          backgroundSize: "420px auto",
+          backgroundRepeat: "repeat",
+        }}
+      >
+        <div className="bg-white/95 rounded-3xl px-8 py-6 shadow-2xl border border-amber-200/70 flex items-center gap-3">
           <div className="w-5 h-5 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
           <span className="text-xs font-extrabold text-slate-700">Memeriksa sesi keamanan Google...</span>
         </div>
@@ -1290,7 +1325,7 @@ export default function App() {
     >
       {/* Dynamic base layer backdrop overlay if custom background is used */}
       {bgType === "custom" && bgImage && (
-        <div className="fixed inset-0 bg-white/90 mix-blend-overlay pointer-events-none z-0"></div>
+        <div className={`fixed inset-0 pointer-events-none z-0 ${isBatikBg ? "bg-black/25" : "bg-white/70"}`}></div>
       )}
 
       {/* MOBILE DEVICE TOPNAV HEADER ACCENT */}
@@ -1362,7 +1397,7 @@ export default function App() {
         {/* SIDE BAR DASHBOARD CONTROLLER (DESKTOP + RESPONSIVE MOBILE ACCENT) */}
         <aside 
           id="navigation-sidebar"
-          className={`fixed lg:sticky top-0 lg:top-4 h-[calc(100vh-16px)] lg:h-[calc(100vh-32px)] bg-slate-900 text-white w-64 lg:m-4 lg:rounded-2xl flex flex-col justify-between shadow-2xl z-40 transform transition-transform duration-300 pointer-events-auto
+          className={`fixed lg:sticky top-0 lg:top-4 h-[calc(100vh-16px)] lg:h-[calc(100vh-32px)] bg-slate-900/95 backdrop-blur-md text-white w-64 lg:m-4 lg:rounded-2xl flex flex-col justify-between shadow-2xl border border-amber-300/20 z-40 transform transition-transform duration-300 pointer-events-auto
             ${isSidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}
           `}
         >
@@ -1538,7 +1573,11 @@ export default function App() {
             </div>
           </SpotlightCard>
 
-          <div className="bg-white/75 backdrop-blur-xs rounded-2xl md:rounded-3xl p-5 md:p-6 lg:p-8 shadow-xl shadow-slate-900/10 border border-white/60 min-h-[calc(100vh-90px)] lg:min-h-[calc(100vh-140px)] relative overflow-hidden">
+          <div className={`backdrop-blur-sm rounded-2xl md:rounded-3xl p-5 md:p-6 lg:p-8 shadow-2xl min-h-[calc(100vh-90px)] lg:min-h-[calc(100vh-140px)] relative overflow-hidden ${
+            isBatikBg
+              ? "bg-white/92 border border-amber-200/60 shadow-black/35"
+              : "bg-white/75 border border-white/60 shadow-slate-900/10"
+          }`}>
             
             {/* Header sparkle premium accent for design hierarchy */}
             <div className="absolute top-0 right-0 w-80 h-80 bg-blue-400/5 rounded-full blur-3xl pointer-events-none -mr-16 -mt-16 z-0"></div>

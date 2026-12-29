@@ -524,7 +524,21 @@ export default function PengaturanTab({
                 <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block">2. BACKGROUND LATAR APLIKASI</span>
                 
                 {/* Visual control select presets */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs font-bold text-slate-600">
+                <div className="grid grid-cols-2 gap-2 text-xs font-bold text-slate-600">
+                  <button
+                    id="btn-preset-batik"
+                    onClick={() => onUpdateAppBg("custom", "", "/assets/aistudio/image_4db71a92.png")}
+                    className={`py-2 px-3 border rounded-xl flex items-center justify-center gap-1.5 cursor-pointer ${
+                      bgType === "custom" && bgImage === "/assets/aistudio/image_4db71a92.png" ? "bg-amber-700 border-amber-700 text-white" : "bg-slate-50 border-slate-200 hover:bg-slate-100"
+                    }`}
+                  >
+                    <span
+                      className="w-3.5 h-3.5 rounded-full border border-amber-400/80 shrink-0 bg-cover bg-center"
+                      style={{ backgroundImage: "url(/assets/aistudio/image_4db71a92.png)" }}
+                    />
+                    Motif Batik
+                  </button>
+
                   <button
                     id="btn-preset-abu-elegan"
                     onClick={() => onUpdateAppBg("color", "bg-[#c6c9d1]", null)}

@@ -104,8 +104,18 @@ export default function LoginScreen({
   const deniedInfo = getDeniedMessage();
 
   return (
-    <div className="min-h-screen bg-slate-100/70 flex items-center justify-center p-3 md:p-6 lg:p-8 select-none font-sans">
-      <div className="bg-white w-full max-w-[1100px] rounded-3xl md:rounded-[28px] shadow-2xl border border-slate-150 flex flex-col md:flex-row overflow-hidden relative md:min-h-[580px]">
+    <div
+      className="min-h-screen bg-[#090604] flex items-center justify-center p-3 md:p-6 lg:p-8 select-none font-sans relative overflow-hidden"
+      style={{
+        backgroundImage: "url(/assets/aistudio/image_4db71a92.png)",
+        backgroundRepeat: "repeat",
+        backgroundSize: "420px auto",
+        backgroundPosition: "top left",
+        backgroundAttachment: "fixed",
+      }}
+    >
+      <div className="fixed inset-0 bg-black/25 pointer-events-none z-0" />
+      <div className="bg-white w-full max-w-[1100px] rounded-3xl md:rounded-[28px] shadow-2xl shadow-black/50 border border-amber-300/35 flex flex-col md:flex-row overflow-hidden relative z-10 md:min-h-[580px]">
         {/* LEFT PANEL: Strict Google Authentication */}
         <div className="w-full md:w-[48%] p-6 md:p-8 lg:p-9 flex flex-col justify-between bg-white">
           {/* Top Row */}
