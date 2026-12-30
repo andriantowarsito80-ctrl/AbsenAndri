@@ -13,6 +13,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { PWAInstallButton } from "./PWAInstallButton";
+import { MagneticButton } from "./InteractiveFX";
 import { signInWithGoogle, signOutGoogle, User } from "../utils/firebase";
 
 interface LoginScreenProps {
@@ -114,10 +115,13 @@ export default function LoginScreen({
         backgroundAttachment: "fixed",
       }}
     >
-      <div className="fixed inset-0 bg-black/25 pointer-events-none z-0" />
-      <div className="bg-white w-full rounded-3xl md:rounded-[28px] shadow-2xl shadow-black/50 border border-amber-300/35 flex flex-col md:flex-row overflow-hidden relative z-10 md:min-h-[calc(100vh-4cm)]">
-        {/* LEFT PANEL: Strict Google Authentication */}
-        <div className="w-full md:w-[48%] p-6 md:p-8 lg:p-9 flex flex-col justify-between bg-white">
+      <div className="fixed inset-0 bg-black/20 pointer-events-none z-0" />
+      <div className="w-full rounded-3xl md:rounded-[28px] shadow-[0_24px_64px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.42)] border border-white/35 flex flex-col md:flex-row overflow-hidden relative z-10 md:min-h-[calc(100vh-4cm)]">
+        {/* Subtle top-left specular glass sheen */}
+        <div className="pointer-events-none absolute inset-0 z-50 rounded-3xl md:rounded-[28px] bg-gradient-to-br from-white/22 via-transparent to-white/6 ring-1 ring-inset ring-white/30" />
+
+        {/* LEFT PANEL: Strict Google Authentication (Light Frosted Glass) */}
+        <div className="w-full md:w-[48%] p-6 md:p-8 lg:p-9 flex flex-col justify-between bg-white/72 backdrop-blur-lg border-b md:border-b-0 md:border-r border-white/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.75)] relative z-10">
           {/* Top Row */}
           <div className="flex items-center justify-between gap-2.5">
             <div className="flex items-center gap-2.5">
@@ -145,7 +149,7 @@ export default function LoginScreen({
 
             <div className="flex items-center gap-2">
               <PWAInstallButton variant="compact" />
-              <div className="flex items-center gap-1.5 bg-blue-50 border border-blue-200 px-2.5 py-1 rounded-full shrink-0 shadow-2xs">
+              <div className="flex items-center gap-1.5 bg-blue-50/80 backdrop-blur-sm border border-blue-200/80 px-2.5 py-1 rounded-full shrink-0 shadow-2xs">
                 <Lock className="w-2.5 h-2.5 text-blue-700" />
                 <span className="text-[8px] font-black text-blue-800 font-mono tracking-wider uppercase">
                   Akses Ketat
@@ -159,7 +163,7 @@ export default function LoginScreen({
             {deniedUser ? (
               /* ACCESS DENIED VIEW */
               <div className="space-y-4">
-                <div className="bg-rose-50 border border-rose-200 rounded-2xl p-5 space-y-3 text-center">
+                <div className="bg-rose-50/85 backdrop-blur-md border border-rose-200/80 rounded-2xl p-5 space-y-3 text-center">
                   <div className="w-12 h-12 mx-auto rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center border border-rose-200">
                     <ShieldAlert className="w-6 h-6" />
                   </div>
@@ -210,27 +214,28 @@ export default function LoginScreen({
               /* STANDARD GOOGLE SIGN-IN VIEW */
               <div className="space-y-5">
                 <div className="space-y-1.5">
-                  <h1 className="text-[17px] md:text-[18px] font-black text-slate-800 tracking-tight font-sans leading-snug">
+                  <h1 className="text-[17px] md:text-[18px] font-black text-slate-900 tracking-tight font-sans leading-snug">
                     Selamat Datang di SIMANJA, Sistem Informasi Absen Digital {schoolName}
                   </h1>
-                  <p className="text-[11.5px] font-semibold text-slate-500 leading-relaxed">
+                  <p className="text-[11.5px] font-semibold text-slate-700 leading-relaxed">
                     Untuk menjaga keamanan pangkalan data sekolah, login hanya diizinkan melalui Akun Google resmi yang telah terdaftar.
                   </p>
                 </div>
 
                 {error && (
-                  <div className="bg-rose-50 border border-rose-200 text-rose-700 px-3.5 py-2.5 rounded-xl text-xs font-bold leading-normal flex gap-2">
+                  <div className="bg-rose-50/85 backdrop-blur-sm border border-rose-200/80 text-rose-700 px-3.5 py-2.5 rounded-xl text-xs font-bold leading-normal flex gap-2">
                     <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
                     <span>{error}</span>
                   </div>
                 )}
 
-                <button
+                <MagneticButton
                   id="btn-google-login"
                   type="button"
+                  strength={0.24}
                   disabled={signingIn || authLoading}
                   onClick={handleGoogleLogin}
-                  className="w-full py-3 px-4 bg-white hover:bg-slate-50 active:scale-[0.99] disabled:opacity-60 disabled:cursor-not-allowed text-slate-800 border-2 border-slate-200 hover:border-blue-500 rounded-2xl text-xs font-extrabold shadow-sm hover:shadow-md transition-all cursor-pointer flex items-center justify-center gap-3"
+                  className="w-full py-3 px-4 bg-white/85 hover:bg-white backdrop-blur-md disabled:opacity-60 disabled:cursor-not-allowed text-slate-900 border-2 border-white/80 hover:border-blue-500 rounded-2xl text-xs font-extrabold shadow-[0_8px_24px_rgba(15,23,42,0.12),inset_0_1px_0_rgba(255,255,255,0.9)] hover:shadow-[0_14px_30px_rgba(37,99,235,0.22),inset_0_1px_0_rgba(255,255,255,1)] transition-[background-color,border-color,box-shadow] duration-200 cursor-pointer flex items-center justify-center gap-3"
                 >
                   {signingIn || authLoading ? (
                     <>
@@ -262,37 +267,37 @@ export default function LoginScreen({
                       <span>Masuk dengan Akun Google</span>
                     </>
                   )}
-                </button>
+                </MagneticButton>
 
                 {/* Role Access Matrix Info */}
-                <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-4 space-y-3">
-                  <div className="flex items-center gap-2 text-[10px] font-black text-slate-600 uppercase tracking-widest">
+                <div className="bg-white/50 backdrop-blur-md border border-white/65 shadow-[inset_0_1px_0_rgba(255,255,255,0.7)] rounded-2xl p-4 space-y-3">
+                  <div className="flex items-center gap-2 text-[10px] font-black text-slate-700 uppercase tracking-widest">
                     <ShieldCheck className="w-3.5 h-3.5 text-blue-600" />
                     <span>Tingkatan Hak Akses (RBAC)</span>
                   </div>
 
                   <div className="space-y-2">
-                    <div className="bg-white border border-blue-100 rounded-xl p-2.5 flex items-start gap-2.5">
+                    <div className="bg-white/75 backdrop-blur-sm border border-blue-200/70 rounded-xl p-2.5 flex items-start gap-2.5 shadow-2xs">
                       <CheckCircle2 className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
                       <div>
-                        <span className="text-[11px] font-black text-slate-800 block">
+                        <span className="text-[11px] font-black text-slate-900 block">
                           Administrator
                         </span>
-                        <span className="text-[10px] text-slate-500 leading-tight block">
+                        <span className="text-[10px] text-slate-600 leading-tight block">
                           Hak akses penuh seluruh menu, pengelolaan data siswa, pengaturan, &amp; pengawasan akun.
                         </span>
                       </div>
                     </div>
 
-                    <div className="bg-white border border-emerald-100 rounded-xl p-2.5 flex items-start gap-2.5">
+                    <div className="bg-white/75 backdrop-blur-sm border border-emerald-200/70 rounded-xl p-2.5 flex items-start gap-2.5 shadow-2xs">
                       <div className="flex items-center gap-0.5 text-emerald-600 shrink-0 mt-0.5">
                         <LayoutDashboard className="w-3.5 h-3.5" />
                       </div>
                       <div>
-                        <span className="text-[11px] font-black text-slate-800 block">
+                        <span className="text-[11px] font-black text-slate-900 block">
                           Petugas Piket
                         </span>
-                        <span className="text-[10px] text-slate-500 leading-tight block">
+                        <span className="text-[10px] text-slate-600 leading-tight block">
                           Akses terbatas hanya untuk <strong>Dashboard</strong>, <strong>Scanner Kamera</strong>, dan <strong>Live Report</strong>.
                         </span>
                       </div>
@@ -300,8 +305,8 @@ export default function LoginScreen({
                   </div>
                 </div>
 
-                <div className="flex items-start gap-2 text-[10px] text-slate-500 font-medium px-1 leading-relaxed">
-                  <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
+                <div className="flex items-start gap-2 text-[10px] text-slate-700 font-medium px-1 leading-relaxed">
+                  <Lock className="w-3.5 h-3.5 text-slate-500 shrink-0 mt-0.5" />
                   <span>
                     Setiap percobaan masuk, aktivitas pemindaian, dan perubahan data diawasi serta dicatat secara otomatis pada Log Pengawasan Admin.
                   </span>
@@ -310,7 +315,7 @@ export default function LoginScreen({
             )}
           </div>
 
-          <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[10px] text-slate-400 font-semibold">
+          <div className="pt-2 border-t border-slate-900/10 flex items-center justify-between text-[10px] text-slate-600 font-semibold">
             <span>Otentikasi Google Terverifikasi</span>
             <span className="font-mono uppercase">SSL / Zero-Trust</span>
           </div>
@@ -320,28 +325,28 @@ export default function LoginScreen({
         <div className="hidden md:block w-[52%] relative overflow-hidden self-stretch">
           {/* SLIDE 0 */}
           <div
-            className={`absolute inset-0 transition-all duration-1000 ease-in-out flex flex-col justify-between p-8 lg:p-10 pb-16 text-white overflow-hidden ${
+            className={`absolute inset-0 transition-all duration-1000 ease-in-out flex flex-col justify-between p-8 lg:p-10 pb-16 text-white overflow-hidden backdrop-blur-lg ${
               currentSlide === 0
                 ? "opacity-100 translate-x-0 scale-100 z-20"
                 : "opacity-0 translate-x-20 scale-95 z-10 pointer-events-none"
             }`}
-            style={{ backgroundColor: "#1d2433" }}
+            style={{ backgroundColor: "rgba(18, 25, 42, 0.68)" }}
           >
-            <div className="absolute top-10 right-10 w-48 h-48 bg-rose-500 rounded-full mix-blend-screen filter opacity-75 animate-pulse" />
-            <div className="absolute top-1/3 left-10 w-24 h-48 bg-amber-600 rounded-r-full rotate-45 opacity-60" />
-            <div className="absolute -bottom-10 right-1/4 w-52 h-52 bg-slate-800 rounded-full" />
-            <div className="absolute bottom-1/4 right-10 w-20 h-20 bg-rose-600 rounded-l-full" />
+            <div className="absolute top-10 right-10 w-48 h-48 bg-rose-500 rounded-full mix-blend-screen filter opacity-65 animate-pulse" />
+            <div className="absolute top-1/3 left-10 w-24 h-48 bg-amber-600 rounded-r-full rotate-45 opacity-55" />
+            <div className="absolute -bottom-10 right-1/4 w-52 h-52 bg-slate-800/75 rounded-full" />
+            <div className="absolute bottom-1/4 right-10 w-20 h-20 bg-rose-600 rounded-l-full opacity-80" />
 
             <div className="relative z-30 flex items-center justify-between">
-              <span className="text-[10px] bg-white/20 px-2.5 py-1 rounded-full font-bold tracking-wider font-mono">
+              <span className="text-[10px] bg-white/15 backdrop-blur-md border border-white/25 px-2.5 py-1 rounded-full font-bold tracking-wider font-mono">
                 Pengawasan Ketat
               </span>
-              <span className="text-[10px] text-slate-300 font-bold">Slide 1 dari 3</span>
+              <span className="text-[10px] text-slate-200 font-bold">Slide 1 dari 3</span>
             </div>
 
             <div className="relative z-30 mx-auto my-auto w-full max-w-[340px]">
-              <div className="bg-slate-900 rounded-2xl p-2 shadow-2xl border border-slate-700/80">
-                <div className="bg-slate-950 rounded-lg aspect-[16/10] overflow-hidden p-3 flex flex-col justify-between">
+              <div className="bg-white/10 backdrop-blur-xl rounded-2xl p-2 shadow-[0_20px_50px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.22)] border border-white/25">
+                <div className="bg-slate-950/75 rounded-lg aspect-[16/10] overflow-hidden p-3 flex flex-col justify-between border border-white/10">
                   <div className="flex items-center justify-between border-b border-white/5 pb-1.5">
                     <div className="flex items-center gap-1.5">
                       <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
@@ -388,27 +393,27 @@ export default function LoginScreen({
 
           {/* SLIDE 1 */}
           <div
-            className={`absolute inset-0 transition-all duration-1000 ease-in-out flex flex-col justify-between p-8 lg:p-10 pb-16 text-white overflow-hidden ${
+            className={`absolute inset-0 transition-all duration-1000 ease-in-out flex flex-col justify-between p-8 lg:p-10 pb-16 text-white overflow-hidden backdrop-blur-lg ${
               currentSlide === 1
                 ? "opacity-100 translate-x-0 scale-100 z-20"
                 : "opacity-0 translate-x-20 scale-95 z-10 pointer-events-none"
             }`}
-            style={{ backgroundColor: "#0f766e" }}
+            style={{ backgroundColor: "rgba(15, 118, 110, 0.68)" }}
           >
-            <div className="absolute top-1/4 right-1/4 w-36 h-36 bg-amber-500 rounded-full opacity-70 animate-bounce" />
-            <div className="absolute -top-12 left-10 w-44 h-44 bg-cyan-500/50 rounded-full" />
-            <div className="absolute bottom-10 right-10 w-28 h-56 bg-orange-500/60 rounded-l-full rotate-12" />
+            <div className="absolute top-1/4 right-1/4 w-36 h-36 bg-amber-500 rounded-full opacity-60 animate-bounce" />
+            <div className="absolute -top-12 left-10 w-44 h-44 bg-cyan-500/45 rounded-full" />
+            <div className="absolute bottom-10 right-10 w-28 h-56 bg-orange-500/55 rounded-l-full rotate-12" />
 
             <div className="relative z-30 flex items-center justify-between">
-              <span className="text-[10px] bg-white/20 px-2.5 py-1 rounded-full font-bold tracking-wider font-mono">
+              <span className="text-[10px] bg-white/15 backdrop-blur-md border border-white/25 px-2.5 py-1 rounded-full font-bold tracking-wider font-mono">
                 Sinkronisasi
               </span>
-              <span className="text-[10px] text-slate-200 font-bold">Slide 2 dari 3</span>
+              <span className="text-[10px] text-slate-100 font-bold">Slide 2 dari 3</span>
             </div>
 
             <div className="relative z-30 mx-auto my-auto w-full max-w-[340px]">
-              <div className="bg-slate-900 rounded-2xl p-2 shadow-2xl border border-slate-700/80">
-                <div className="bg-slate-950 rounded-lg aspect-[16/10] overflow-hidden p-2.5 flex flex-col justify-between">
+              <div className="bg-white/10 backdrop-blur-xl rounded-2xl p-2 shadow-[0_20px_50px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.22)] border border-white/25">
+                <div className="bg-slate-950/75 rounded-lg aspect-[16/10] overflow-hidden p-2.5 flex flex-col justify-between border border-white/10">
                   <div className="flex items-center justify-between border-b border-white/5 pb-1.5">
                     <div className="flex items-center gap-1.5">
                       <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
@@ -462,27 +467,27 @@ export default function LoginScreen({
 
           {/* SLIDE 2 */}
           <div
-            className={`absolute inset-0 transition-all duration-1000 ease-in-out flex flex-col justify-between p-8 lg:p-10 pb-16 text-white overflow-hidden ${
+            className={`absolute inset-0 transition-all duration-1000 ease-in-out flex flex-col justify-between p-8 lg:p-10 pb-16 text-white overflow-hidden backdrop-blur-lg ${
               currentSlide === 2
                 ? "opacity-100 translate-x-0 scale-100 z-20"
                 : "opacity-0 translate-x-20 scale-95 z-10 pointer-events-none"
             }`}
-            style={{ backgroundColor: "#2563eb" }}
+            style={{ backgroundColor: "rgba(29, 78, 216, 0.68)" }}
           >
-            <div className="absolute top-10 left-10 w-32 h-32 bg-amber-400 rounded-full opacity-60" />
-            <div className="absolute bottom-1/4 right-1/4 w-40 h-40 bg-pink-500 rounded-full animate-pulse opacity-80" />
-            <div className="absolute -bottom-10 -right-10 w-60 h-60 bg-emerald-600 rounded-full" />
+            <div className="absolute top-10 left-10 w-32 h-32 bg-amber-400 rounded-full opacity-55" />
+            <div className="absolute bottom-1/4 right-1/4 w-40 h-40 bg-pink-500 rounded-full animate-pulse opacity-70" />
+            <div className="absolute -bottom-10 -right-10 w-60 h-60 bg-emerald-600/80 rounded-full" />
 
             <div className="relative z-30 flex items-center justify-between">
-              <span className="text-[10px] bg-white/20 px-2.5 py-1 rounded-full font-bold tracking-wider font-mono">
+              <span className="text-[10px] bg-white/15 backdrop-blur-md border border-white/25 px-2.5 py-1 rounded-full font-bold tracking-wider font-mono">
                 Pemindai QR
               </span>
-              <span className="text-[10px] text-slate-200 font-bold">Slide 3 dari 3</span>
+              <span className="text-[10px] text-slate-100 font-bold">Slide 3 dari 3</span>
             </div>
 
             <div className="relative z-30 mx-auto my-auto w-full max-w-[340px]">
-              <div className="bg-slate-900 rounded-2xl p-2 shadow-2xl border border-slate-700/80">
-                <div className="bg-slate-950 rounded-lg aspect-[16/10] overflow-hidden p-2.5 flex flex-col justify-between">
+              <div className="bg-white/10 backdrop-blur-xl rounded-2xl p-2 shadow-[0_20px_50px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.22)] border border-white/25">
+                <div className="bg-slate-950/75 rounded-lg aspect-[16/10] overflow-hidden p-2.5 flex flex-col justify-between border border-white/10">
                   <div className="flex items-center justify-between border-b border-white/5 pb-1.5">
                     <div className="flex items-center gap-1.5">
                       <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
@@ -533,7 +538,7 @@ export default function LoginScreen({
               ))}
             </div>
 
-            <span className="text-[9px] font-black text-white/70 tracking-widest uppercase font-mono bg-white/10 px-2 py-0.5 rounded">
+            <span className="text-[9px] font-black text-white/85 tracking-widest uppercase font-mono bg-white/15 backdrop-blur-md border border-white/20 px-2 py-0.5 rounded">
               SISTEM AMAN (SSL)
             </span>
           </div>
