@@ -8,10 +8,11 @@ import { Student, AttendanceRecord, SchoolProfile } from "../types";
 import { getDatesForMonth, isWeekend, getHolidayLabel, formatShortDayDate, getDayName, formatIndonesianDate } from "../utils/dateUtils";
 import {
   Search, Calendar, Info, AlertCircle, CalendarDays, Trash2, CalendarRange, ListFilter,
-  UserX, Download, CheckCircle, ChevronLeft, ChevronRight, MessageCircle
+  UserX, Download, CheckCircle, ChevronLeft, ChevronRight, MessageCircle, FileText
 } from "lucide-react";
 import * as XLSX from "xlsx";
 import RekapWAModal from "./RekapWAModal";
+import { exportReportToWord } from "../utils/wordExport";
 
 interface PresensiKalenderTabProps {
   students: Student[];
@@ -504,6 +505,133 @@ export default function PresensiKalenderTab({
     }
   };
 
+  const handleExportNonScannersWord = async () => {
+    setExportError(null);
+    try {
+      const classLabel = classFilter === "Semua" ? "Semua Kelas" : `Kelas ${classFilter}`;
+      const dateLabel = selectedDateMeta?.indonesianDate || selectedDateStr;
+
+      await exportReportToWord({
+        profile,
+        title: "LAPORAN SISWA BELUM SCAN QR / ABSEN MANUAL",
+        subtitle: `Tanggal: ${dateLabel}  |  Filter Kelas: ${classLabel}`,
+        filename: `Siswa_Tidak_Absen_QR_${selectedDateStr}`,
+        orientation: "portrait",
+        summary: [
+          { label: "Total Belum Scan", value: `${statsNonScanners.total} Siswa` },
+          { label: "Alpa / TA", value: `${statsNonScanners.A} Siswa` },
+          { label: "Sakit (S)", value: `${statsNonScanners.S} Siswa` },
+          { label: "Izin (I)", value: `${statsNonScanners.I} Siswa` },
+          { label: "Hadir Manual", value: `${statsNonScanners.H} Siswa` },
+        ],
+        columns: [
+          { label: "No", align: "center", width: "32px" },
+          { label: "NIS", align: "center", width: "80px" },
+          { label: "Nama Siswa", align: "left" },
+          { label: "Kelas", align: "center", width: "62px" },
+          { label: "Keterangan", align: "center", width: "120px" },
+          { label: "Status", align: "center", width: "52px" },
+        ],
+        rows: studentsNotScannedQR.map((s, idx) => {
+          const stat = getStatusOfNonScanner(s.nis);
+          return [idx + 1, s.nis, s.nama, s.kelas, stat.label, stat.code];
+        }),
+        cellStyle: (_rowIdx, colIdx, val) => {
+          if (colIdx === 5) {
+            if (val === "H") return "color:#047857;font-weight:bold;";
+            if (val === "S") return "color:#1d4ed8;font-weight:bold;";
+            if (val === "I") return "color:#b45309;font-weight:bold;";
+            if (val === "A") return "color:#be123c;font-weight:bold;";
+          }
+          return "";
+        },
+      });
+    } catch (err) {
+      console.error("Gagal mengekspor Word absen manual:", err);
+      setExportError("Gagal mengunduh laporan Word absen manual. Silakan coba lagi.");
+    }
+  };
+
+  const handleExportMonthlyJournalWord = async () => {
+    setExportError(null);
+    try {
+      const classLabel = classFilter === "Semua" ? "Semua Kelas" : `Kelas ${classFilter}`;
+      const monthLabel = MONTH_NAMES[selectedMonth].toUpperCase();
+      const fileClassLabel = classFilter === "Semua" ? "SEMUA_KELAS" : `KELAS_${classFilter.toUpperCase()}`;
+
+      const columns = [
+        { label: "No", align: "center" as const, width: "22px" },
+        { label: "NIS", align: "center" as const, width: "52px" },
+        { label: "Nama Siswa", align: "left" as const, width: "118px" },
+        { label: "Kls", align: "center" as const, width: "36px" },
+        ...dateMeta.map((meta) => ({
+          label: meta.dayNum,
+          align: "center" as const,
+          width: "16px",
+          isHeaderSmall: true,
+        })),
+        { label: "H", align: "center" as const, width: "20px" },
+        { label: "S", align: "center" as const, width: "20px" },
+        { label: "I", align: "center" as const, width: "20px" },
+        { label: "A", align: "center" as const, width: "20px" },
+      ];
+
+      const rows = filteredStudents.map((siswa, idx) => {
+        const studentMap = recordMap.get(siswa.nis);
+        let totalH = 0;
+        let totalS = 0;
+        let totalI = 0;
+        let totalA = 0;
+        const rowVals: Array<string | number> = [idx + 1, siswa.nis, siswa.nama, siswa.kelas];
+
+        for (let i = 0; i < dateMeta.length; i++) {
+          const meta = dateMeta[i];
+          const cell = resolveCellStatus(meta, studentMap);
+          let codeValue = cell.code;
+          if (cell.type === "WEEKEND") codeValue = "✕";
+          else if (cell.type === "HOLIDAY") codeValue = "L";
+          else {
+            if (cell.type === "HADIR") totalH++;
+            else if (cell.type === "SAKIT") totalS++;
+            else if (cell.type === "IZIN") totalI++;
+            else if (cell.type === "ALPA") totalA++;
+          }
+          rowVals.push(codeValue);
+        }
+
+        rowVals.push(totalH, totalS, totalI, totalA);
+        return rowVals;
+      });
+
+      await exportReportToWord({
+        profile,
+        title: "JURNAL PRESENSI & REKAP WALI KELAS BULANAN",
+        subtitle: `Periode: ${MONTH_NAMES[selectedMonth]} ${selectedYear}  |  Filter Kelas: ${classLabel}`,
+        filename: `JURNAL_PRESENSI_${fileClassLabel}_${monthLabel}_${selectedYear}`,
+        orientation: "landscape",
+        compact: true,
+        columns,
+        rows,
+        footnote: "Keterangan: H = Hadir, S = Sakit, I = Izin, A = Alpa/Tanpa Keterangan, - = Belum Absen, ✕ = Akhir Pekan, L = Hari Libur.",
+        cellStyle: (_rowIdx, colIdx, val) => {
+          if (colIdx >= 4 && colIdx < 4 + dateMeta.length) {
+            const meta = dateMeta[colIdx - 4];
+            if (meta?.isWk) return "background:#ffe4e6;color:#e11d48;";
+            if (meta?.holidayLabel) return "background:#fef9c3;color:#a16207;";
+            if (val === "H") return "color:#047857;font-weight:bold;";
+            if (val === "S") return "color:#1d4ed8;font-weight:bold;";
+            if (val === "I") return "color:#b45309;font-weight:bold;";
+            if (val === "A") return "color:#be123c;font-weight:bold;";
+          }
+          return "";
+        },
+      });
+    } catch (err) {
+      console.error("Gagal mengekspor Word jurnal bulanan:", err);
+      setExportError("Gagal mengunduh laporan Word jurnal bulanan. Silakan coba lagi.");
+    }
+  };
+
   const handleCellClick = useCallback((nis: string, dateStr: string) => {
     const meta = dateMetaMap.get(dateStr);
     if (!meta || meta.isWk || meta.holidayLabel) return;
@@ -682,10 +810,21 @@ export default function PresensiKalenderTab({
                 id="btn-export-jurnal-bulanan"
                 onClick={handleExportMonthlyJournal}
                 disabled={filteredStudents.length === 0}
-                className="flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-xl text-xs font-black shadow-xs hover:shadow-md active:scale-95 transition-all cursor-pointer whitespace-nowrap"
-                title="Download dan ekspor laporan jurnal presensi kelas ini"
+                className="flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-xl text-xs font-black shadow-xs hover:shadow-md active:scale-95 transition-all cursor-pointer whitespace-nowrap"
+                title="Download dan ekspor laporan jurnal presensi Excel"
               >
-                <Download className="w-3.5 h-3.5" /> Download Laporan Jurnal (.xlsx)
+                <Download className="w-3.5 h-3.5" /> Excel (.xlsx)
+              </button>
+
+              <button
+                id="btn-export-jurnal-bulanan-word"
+                type="button"
+                onClick={() => void handleExportMonthlyJournalWord()}
+                disabled={filteredStudents.length === 0}
+                className="flex items-center gap-2 px-4 py-2 bg-blue-700 hover:bg-blue-800 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-xl text-xs font-black shadow-xs hover:shadow-md active:scale-95 transition-all cursor-pointer whitespace-nowrap"
+                title="Download laporan jurnal presensi Word lengkap dengan kop surat dan tanda tangan kepala sekolah"
+              >
+                <FileText className="w-3.5 h-3.5" /> Unduh Word (.doc)
               </button>
             </div>
           </div>
@@ -947,6 +1086,16 @@ export default function PresensiKalenderTab({
                 className="flex items-center gap-1.5 px-3.5 py-2 bg-slate-800 hover:bg-slate-900 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-xl text-xs font-extrabold shadow-xs transition-all cursor-pointer whitespace-nowrap"
               >
                 <Download className="w-3.5 h-3.5" /> Ekspor (.xlsx)
+              </button>
+
+              <button
+                id="btn-export-tidak-absen-word"
+                type="button"
+                onClick={() => void handleExportNonScannersWord()}
+                disabled={studentsNotScannedQR.length === 0}
+                className="flex items-center gap-1.5 px-3.5 py-2 bg-blue-700 hover:bg-blue-800 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-xl text-xs font-extrabold shadow-xs transition-all cursor-pointer whitespace-nowrap"
+              >
+                <FileText className="w-3.5 h-3.5" /> Unduh Word
               </button>
 
               <button

@@ -4,19 +4,22 @@
  */
 
 import React, { useState } from "react";
-import { AttendanceRecord } from "../types";
+import { AttendanceRecord, SchoolProfile } from "../types";
 import { formatIndonesianDate } from "../utils/dateUtils";
+import { exportReportToWord } from "../utils/wordExport";
 import * as XLSX from "xlsx";
-import { Search, Filter, Download, ListRestart, HelpCircle, CheckCircle2, Clock3, AlertTriangle, Trash2, Calendar } from "lucide-react";
+import { Search, Filter, Download, ListRestart, HelpCircle, CheckCircle2, Clock3, AlertTriangle, Trash2, Calendar, FileText } from "lucide-react";
 
 interface LiveReportTabProps {
   records: AttendanceRecord[];
+  profile: SchoolProfile;
   onClearAllRecords?: () => void;
   onDeleteRecordsByDate?: (dateStr: string) => void;
 }
 
 export default function LiveReportTab({
   records,
+  profile,
   onClearAllRecords,
   onDeleteRecordsByDate,
 }: LiveReportTabProps) {
@@ -108,6 +111,54 @@ export default function LiveReportTab({
     XLSX.writeFile(wb, `Laporan_Absensi_Live_${dateSuffix}.xlsx`);
   };
 
+  // Download filtered live report in Word (.doc) format with Kop Surat & Principal signature
+  const handleDownloadWordReport = async () => {
+    const dateSuffix = selectedDate === "Semua" ? "Semua_Tanggal" : selectedDate;
+    const dateLabel = selectedDate === "Semua" ? "Semua Tanggal" : formatIndonesianDate(selectedDate);
+    const classLabel = classFilter === "Semua" ? "Semua Kelas" : `Kelas ${classFilter}`;
+    const onTimeCount = filteredRecords.filter((r) => r.keterangan === "H").length;
+    const lateCount = filteredRecords.filter((r) => r.keterangan === "DT").length;
+
+    await exportReportToWord({
+      profile,
+      title: "LAPORAN KEHADIRAN HARIAN SISWA (LIVE REPORT)",
+      subtitle: `Tanggal: ${dateLabel}  |  Filter Kelas: ${classLabel}`,
+      filename: `Laporan_Absensi_Live_${dateSuffix}`,
+      orientation: "portrait",
+      summary: [
+        { label: "Total Tercatat", value: `${filteredRecords.length} Siswa` },
+        { label: "Hadir Tepat Waktu", value: `${onTimeCount} Siswa` },
+        { label: "Terlambat", value: `${lateCount} Siswa` },
+      ],
+      columns: [
+        { label: "No", align: "center", width: "32px" },
+        { label: "NIS", align: "center", width: "80px" },
+        { label: "Nama Siswa", align: "left" },
+        { label: "Kelas", align: "center", width: "60px" },
+        { label: "Waktu Absen", align: "center", width: "110px" },
+        { label: "Keterangan", align: "center", width: "105px" },
+        { label: "Telat (Mnt)", align: "center", width: "65px" },
+      ],
+      rows: filteredRecords.map((r, idx) => [
+        idx + 1,
+        r.nis,
+        r.nama,
+        r.kelas,
+        r.waktuAbsensi,
+        r.keterangan === "H" ? "Hadir Tepat Waktu" : "Terlambat Hadir",
+        r.menitTerlambat,
+      ]),
+      cellStyle: (_rowIdx, colIdx, val) => {
+        if (colIdx === 5) {
+          return String(val).includes("Terlambat")
+            ? "color:#b45309;font-weight:bold;"
+            : "color:#047857;font-weight:bold;";
+        }
+        return "";
+      },
+    });
+  };
+
   return (
     <div className="space-y-6" id="live-report-tab">
       
@@ -191,10 +242,20 @@ export default function LiveReportTab({
           <button
             id="btn-download-live-report"
             onClick={handleDownloadReport}
-            className="flex items-center gap-1.5 px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold shadow-2xs transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-blue-600"
+            className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold shadow-2xs transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             disabled={filteredRecords.length === 0}
           >
-            <Download className="w-3.5 h-3.5" /> Unduh Laporan Live (.xlsx)
+            <Download className="w-3.5 h-3.5" /> Unduh Excel (.xlsx)
+          </button>
+
+          <button
+            id="btn-download-live-report-word"
+            type="button"
+            onClick={() => void handleDownloadWordReport()}
+            className="flex items-center gap-1.5 px-3.5 py-2 bg-blue-700 hover:bg-blue-800 text-white rounded-xl text-xs font-semibold shadow-2xs transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            disabled={filteredRecords.length === 0}
+          >
+            <FileText className="w-3.5 h-3.5" /> Unduh Word (.doc)
           </button>
         </div>
       </div>

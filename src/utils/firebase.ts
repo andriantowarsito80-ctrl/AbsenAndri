@@ -181,6 +181,7 @@ const sanitizeProfile = (p: SchoolProfile): SchoolProfile => {
     jamMasuk: /^\d{2}:\d{2}$/.test(String(p.jamMasuk || "")) ? String(p.jamMasuk) : "07:00",
     holidayRanges: Array.isArray(p.holidayRanges) ? p.holidayRanges.slice(0, 100) : [],
   };
+  if (typeof p.nipKepalaSekolah === "string") cleaned.nipKepalaSekolah = p.nipKepalaSekolah.trim().slice(0, 60);
   if (typeof p.logo === "string" && p.logo.length <= 600000) cleaned.logo = p.logo;
   if (typeof p.background === "string" && p.background.length <= 600000) cleaned.background = p.background;
   if (typeof p.googleSheetsUrl === "string" && p.googleSheetsUrl.length <= 500) cleaned.googleSheetsUrl = p.googleSheetsUrl;

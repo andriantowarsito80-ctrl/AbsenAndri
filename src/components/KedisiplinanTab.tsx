@@ -7,7 +7,8 @@ import React, { useState } from "react";
 import { Student, AttendanceRecord, SchoolProfile } from "../types";
 import { isWeekend, getHolidayLabel } from "../utils/dateUtils";
 import * as XLSX from "xlsx";
-import { Search, Filter, SortAsc, Download, ShieldAlert, BadgeCheck, Flame, Scale } from "lucide-react";
+import { exportReportToWord } from "../utils/wordExport";
+import { Search, Filter, SortAsc, Download, ShieldAlert, BadgeCheck, Flame, Scale, FileText } from "lucide-react";
 
 interface KedisiplinanTabProps {
   students: Student[];
@@ -131,6 +132,52 @@ export default function KedisiplinanTab({
     XLSX.writeFile(wb, `Laporan_Kedisiplinan_${monthNames[selectedMonth]}_${selectedYear}.xlsx`);
   };
 
+  const handleDownloadWordDisciplineReport = async () => {
+    const classLabel = classFilter === "Semua" ? "Semua Kelas" : `Kelas ${classFilter}`;
+    const needGuidance = studentDisciplineData.filter((r) => r.totalIncidentKeterlambatan > 5).length;
+    const totalMinutes = studentDisciplineData.reduce((acc, r) => acc + r.totalMenitKeterlambatan, 0);
+
+    await exportReportToWord({
+      profile,
+      title: "LAPORAN REKAPITULASI KEDISIPLINAN SISWA",
+      subtitle: `Periode: ${monthNames[selectedMonth]} ${selectedYear}  |  Filter Kelas: ${classLabel}`,
+      filename: `Laporan_Kedisiplinan_${monthNames[selectedMonth]}_${selectedYear}`,
+      orientation: "portrait",
+      summary: [
+        { label: "Total Siswa", value: `${studentDisciplineData.length} Siswa` },
+        { label: "Total Menit Telat", value: `${totalMinutes} Menit` },
+        { label: "Perlu Pembinaan", value: `${needGuidance} Siswa` },
+      ],
+      columns: [
+        { label: "No", align: "center", width: "32px" },
+        { label: "NIS", align: "center", width: "80px" },
+        { label: "Nama Siswa", align: "left" },
+        { label: "Kelas", align: "center", width: "60px" },
+        { label: "Jml Telat", align: "center", width: "62px" },
+        { label: "Total Menit", align: "center", width: "70px" },
+        { label: "Status Kedisiplinan", align: "center", width: "110px" },
+      ],
+      rows: studentDisciplineData.map((row, idx) => [
+        idx + 1,
+        row.siswa.nis,
+        row.siswa.nama,
+        row.siswa.kelas,
+        `${row.totalIncidentKeterlambatan}x`,
+        `${row.totalMenitKeterlambatan} mnt`,
+        row.status.label,
+      ]),
+      cellStyle: (_rowIdx, colIdx, val) => {
+        if (colIdx === 6) {
+          const text = String(val);
+          if (text.includes("Pembinaan")) return "color:#be123c;font-weight:bold;";
+          if (text.includes("Peringatan")) return "color:#b45309;font-weight:bold;";
+          if (text.includes("Sangat")) return "color:#047857;font-weight:bold;";
+        }
+        return "";
+      },
+    });
+  };
+
   return (
     <div className="space-y-6" id="kedisiplinan-tab">
       
@@ -143,15 +190,27 @@ export default function KedisiplinanTab({
           </p>
         </div>
 
-        {/* Action button */}
-        <button
-          id="btn-download-discipline-report"
-          onClick={handleDownloadDisciplineReport}
-          className="flex items-center gap-1.5 px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold shadow-sm transition-colors cursor-pointer"
-          disabled={studentDisciplineData.length === 0}
-        >
-          <Download className="w-3.5 h-3.5" /> Unduh Laporan Kedisiplinan (.xlsx)
-        </button>
+        {/* Action buttons */}
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            id="btn-download-discipline-report"
+            onClick={handleDownloadDisciplineReport}
+            className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold shadow-sm transition-colors cursor-pointer disabled:opacity-40"
+            disabled={studentDisciplineData.length === 0}
+          >
+            <Download className="w-3.5 h-3.5" /> Unduh Excel (.xlsx)
+          </button>
+
+          <button
+            id="btn-download-discipline-word"
+            type="button"
+            onClick={() => void handleDownloadWordDisciplineReport()}
+            className="flex items-center gap-1.5 px-3.5 py-2 bg-blue-700 hover:bg-blue-800 text-white rounded-xl text-xs font-semibold shadow-sm transition-colors cursor-pointer disabled:opacity-40"
+            disabled={studentDisciplineData.length === 0}
+          >
+            <FileText className="w-3.5 h-3.5" /> Unduh Word (.doc)
+          </button>
+        </div>
       </div>
 
       {/* Database Filters Bar */}

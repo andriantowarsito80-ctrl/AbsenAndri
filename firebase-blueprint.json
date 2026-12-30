@@ -102,6 +102,11 @@
           "minLength": 1,
           "maxLength": 160
         },
+        "nipKepalaSekolah": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "Principal NIP (optional)"
+        },
         "semester": {
           "type": "string",
           "enum": ["Ganjil", "Genap"]

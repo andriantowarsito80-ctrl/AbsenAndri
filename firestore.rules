@@ -108,6 +108,7 @@ service cloud.firestore {
           'npsn',
           'status',
           'namaKepalaSekolah',
+          'nipKepalaSekolah',
           'semester',
           'tahunPelajaran',
           'jamMasuk',
@@ -121,6 +122,7 @@ service cloud.firestore {
         && data.npsn is string && data.npsn.size() >= 1 && data.npsn.size() <= 30
         && data.status is string && data.status.size() >= 1 && data.status.size() <= 30
         && data.namaKepalaSekolah is string && data.namaKepalaSekolah.size() >= 1 && data.namaKepalaSekolah.size() <= 160
+        && (!('nipKepalaSekolah' in data) || (data.nipKepalaSekolah is string && data.nipKepalaSekolah.size() <= 60))
         && data.semester is string && data.semester in ['Ganjil', 'Genap']
         && data.tahunPelajaran is string && data.tahunPelajaran.size() >= 4 && data.tahunPelajaran.size() <= 20
         && data.jamMasuk is string && data.jamMasuk.size() == 5 && data.jamMasuk.matches('^[0-9]{2}:[0-9]{2}$')
@@ -292,6 +294,7 @@ service cloud.firestore {
           'npsn',
           'status',
           'namaKepalaSekolah',
+          'nipKepalaSekolah',
           'semester',
           'tahunPelajaran',
           'jamMasuk',

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { SchoolProfile, HolidayRange, UserRole } from "../types";
 import { Plus, Trash2, Save, FileText, Image, ShieldAlert, User } from "lucide-react";
 import AccessControlPanel from "./AccessControlPanel";
@@ -42,9 +42,14 @@ export default function PengaturanTab({
   const [npsn, setNpsn] = useState(profile.npsn);
   const [status, setStatus] = useState(profile.status);
   const [namaKepalaSekolah, setNamaKepalaSekolah] = useState(profile.namaKepalaSekolah);
+  const [nipKepalaSekolah, setNipKepalaSekolah] = useState(profile.nipKepalaSekolah || "");
   const [semester, setSemester] = useState(profile.semester);
   const [tahunPelajaran, setTahunPelajaran] = useState(profile.tahunPelajaran);
   const [jamMasuk, setJamMasuk] = useState(profile.jamMasuk);
+
+  useEffect(() => {
+    setNipKepalaSekolah(profile.nipKepalaSekolah || "");
+  }, [profile.nipKepalaSekolah]);
   
   // Clear all logs state
   const [showClearConfirm, setShowClearConfirm] = useState(false);
@@ -70,6 +75,7 @@ export default function PengaturanTab({
       npsn,
       status,
       namaKepalaSekolah,
+      nipKepalaSekolah: nipKepalaSekolah.trim(),
       semester: semester as "Ganjil" | "Genap",
       tahunPelajaran,
       jamMasuk,
@@ -207,20 +213,6 @@ export default function PengaturanTab({
                   />
                 </div>
 
-                {/* Status Sekolah */}
-                <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-slate-500 uppercase">Status Sekolah</label>
-                  <select
-                    id="set-status-sekolah"
-                    value={status}
-                    onChange={(e) => setStatus(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold focus:ring-1 focus:ring-blue-500"
-                  >
-                    <option value="Negeri">Negeri</option>
-                    <option value="Swasta">Swasta</option>
-                  </select>
-                </div>
-
                 {/* Kepala Sekolah */}
                 <div className="space-y-1">
                   <label className="text-[11px] font-bold text-slate-500 uppercase">Nama Kepala Sekolah</label>
@@ -229,34 +221,61 @@ export default function PengaturanTab({
                     type="text"
                     value={namaKepalaSekolah}
                     onChange={(e) => setNamaKepalaSekolah(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold"
+                    className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold focus:ring-1 focus:ring-blue-500"
                   />
                 </div>
 
-                {/* Semester */}
+                {/* NIP Kepala Sekolah */}
                 <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-slate-500 uppercase">Semester Aktif</label>
-                  <select
-                    id="set-semester"
-                    value={semester}
-                    onChange={(e) => setSemester(e.target.value as any)}
-                    className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold"
-                  >
-                    <option value="Ganjil">Ganjil</option>
-                    <option value="Genap">Genap</option>
-                  </select>
-                </div>
-
-                {/* Tahun Pelajaran */}
-                <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-slate-500 uppercase">Tahun Pelajaran</label>
+                  <label className="text-[11px] font-bold text-slate-500 uppercase">NIP Kepala Sekolah</label>
                   <input
-                    id="set-tahun-pelajaran"
+                    id="set-nip-kepala-sekolah"
                     type="text"
-                    value={tahunPelajaran}
-                    onChange={(e) => setTahunPelajaran(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold font-mono"
+                    value={nipKepalaSekolah}
+                    onChange={(e) => setNipKepalaSekolah(e.target.value)}
+                    placeholder="Contoh: 19750101 200003 1 001"
+                    className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-mono font-semibold focus:ring-1 focus:ring-blue-500"
                   />
+                </div>
+
+                {/* Status, Semester & Tahun Pelajaran */}
+                <div className="col-span-1 sm:col-span-2 grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-bold text-slate-500 uppercase">Status Sekolah</label>
+                    <select
+                      id="set-status-sekolah"
+                      value={status}
+                      onChange={(e) => setStatus(e.target.value)}
+                      className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold focus:ring-1 focus:ring-blue-500"
+                    >
+                      <option value="Negeri">Negeri</option>
+                      <option value="Swasta">Swasta</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-bold text-slate-500 uppercase">Semester Aktif</label>
+                    <select
+                      id="set-semester"
+                      value={semester}
+                      onChange={(e) => setSemester(e.target.value as any)}
+                      className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold focus:ring-1 focus:ring-blue-500"
+                    >
+                      <option value="Ganjil">Ganjil</option>
+                      <option value="Genap">Genap</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-bold text-slate-500 uppercase">Tahun Pelajaran</label>
+                    <input
+                      id="set-tahun-pelajaran"
+                      type="text"
+                      value={tahunPelajaran}
+                      onChange={(e) => setTahunPelajaran(e.target.value)}
+                      className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold font-mono focus:ring-1 focus:ring-blue-500"
+                    />
+                  </div>
                 </div>
 
                 {/* Jam Masuk Batas Toleransi */}

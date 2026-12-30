@@ -41,6 +41,7 @@ export interface SchoolProfile {
   npsn: string;
   status: string; // "Negeri" | "Swasta"
   namaKepalaSekolah: string;
+  nipKepalaSekolah?: string;
   semester: "Ganjil" | "Genap";
   tahunPelajaran: string;
   jamMasuk: string; // "HH:MM", e.g., "07:00"

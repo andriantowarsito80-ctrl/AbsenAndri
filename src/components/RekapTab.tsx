@@ -7,7 +7,8 @@ import React, { useState, useMemo, useDeferredValue, useEffect } from "react";
 import { Student, AttendanceRecord, SchoolProfile } from "../types";
 import { getDatesForMonth, isWeekend, getHolidayLabel, formatShortDayDate, getDayName } from "../utils/dateUtils";
 import * as XLSX from "xlsx";
-import { Search, Download, Calendar, Info, CalendarDays, Trash2, ChevronLeft, ChevronRight } from "lucide-react";
+import { exportReportToWord } from "../utils/wordExport";
+import { Search, Download, Calendar, Info, CalendarDays, Trash2, ChevronLeft, ChevronRight, FileText } from "lucide-react";
 
 interface RekapTabProps {
   students: Student[];
@@ -283,6 +284,81 @@ export default function RekapTab({
     XLSX.writeFile(wb, `Rekap_Absensi_Spreadsheet_${MONTH_NAMES[selectedMonth]}_${selectedYear}.xlsx`);
   };
 
+  const handleDownloadWordSpreadsheet = async () => {
+    const classLabel = classFilter === "Semua" ? "Semua Kelas" : `Kelas ${classFilter}`;
+    const columns = [
+      { label: "No", align: "center" as const, width: "22px" },
+      { label: "NIS", align: "center" as const, width: "54px" },
+      { label: "Nama Siswa", align: "left" as const, width: "120px" },
+      { label: "Kls", align: "center" as const, width: "36px" },
+      ...dateMeta.map((meta) => ({
+        label: meta.dayNum,
+        align: "center" as const,
+        width: "16px",
+        isHeaderSmall: true,
+      })),
+      { label: "H", align: "center" as const, width: "22px" },
+      { label: "DT", align: "center" as const, width: "22px" },
+      { label: "TA", align: "center" as const, width: "22px" },
+    ];
+
+    const rows = filteredStudents.map((siswa, idx) => {
+      const studentMap = recordMap.get(siswa.nis);
+      const compiledRow: Array<string | number> = [idx + 1, siswa.nis, siswa.nama, siswa.kelas];
+      let onTimeCount = 0;
+      let lateCount = 0;
+      let absentCount = 0;
+
+      for (let i = 0; i < dateMeta.length; i++) {
+        const meta = dateMeta[i];
+        const marker = resolveAttendanceMarker(meta, studentMap);
+        let shortCode = marker.text;
+        if (meta.isWk) shortCode = "✕";
+        else if (meta.holidayLabel) shortCode = "L";
+        else if (marker.type === "HADIR") {
+          shortCode = "H";
+          onTimeCount++;
+        } else if (marker.type === "TERLAMBAT") {
+          shortCode = "DT";
+          lateCount++;
+        } else if (marker.type === "SAKIT") shortCode = "S";
+        else if (marker.type === "IZIN") shortCode = "I";
+        else if (marker.type === "ABSEN" || marker.type === "ALPA") {
+          shortCode = "-";
+          absentCount++;
+        }
+        compiledRow.push(shortCode);
+      }
+
+      compiledRow.push(onTimeCount, lateCount, absentCount);
+      return compiledRow;
+    });
+
+    await exportReportToWord({
+      profile,
+      title: "REKAPITULASI KEHADIRAN SISWA BULANAN",
+      subtitle: `Periode: ${MONTH_NAMES[selectedMonth]} ${selectedYear}  |  Filter Kelas: ${classLabel}`,
+      filename: `Rekap_Absensi_Spreadsheet_${MONTH_NAMES[selectedMonth]}_${selectedYear}`,
+      orientation: "landscape",
+      compact: true,
+      columns,
+      rows,
+      footnote: "Keterangan: H = Hadir Tepat Waktu, DT = Datang Terlambat, S = Sakit, I = Izin, - = Belum Absen/Alpa, ✕ = Akhir Pekan, L = Hari Libur.",
+      cellStyle: (_rowIdx, colIdx, val) => {
+        if (colIdx >= 4 && colIdx < 4 + dateMeta.length) {
+          const meta = dateMeta[colIdx - 4];
+          if (meta?.isWk) return "background:#ffe4e6;color:#e11d48;";
+          if (meta?.holidayLabel) return "background:#fef9c3;color:#a16207;";
+          if (val === "H") return "color:#047857;font-weight:bold;";
+          if (val === "DT") return "color:#b45309;font-weight:bold;";
+          if (val === "S") return "color:#1d4ed8;font-weight:bold;";
+          if (val === "I") return "color:#7c3aed;font-weight:bold;";
+        }
+        return "";
+      },
+    });
+  };
+
   return (
     <div className="space-y-6" id="rekap-spreadsheet-tab">
 
@@ -312,9 +388,19 @@ export default function RekapTab({
             id="btn-download-spreadsheet-rekap"
             onClick={handleDownloadSpreadsheet}
             disabled={filteredStudents.length === 0}
-            className="flex items-center gap-1.5 px-3.5 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-xl text-xs font-semibold shadow-sm transition-colors cursor-pointer"
+            className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-xl text-xs font-semibold shadow-sm transition-colors cursor-pointer"
           >
-            <Download className="w-3.5 h-3.5" /> Unduh Spreadsheet Rekap (.xlsx)
+            <Download className="w-3.5 h-3.5" /> Unduh Excel (.xlsx)
+          </button>
+
+          <button
+            id="btn-download-spreadsheet-word"
+            type="button"
+            onClick={() => void handleDownloadWordSpreadsheet()}
+            disabled={filteredStudents.length === 0}
+            className="flex items-center gap-1.5 px-3.5 py-2 bg-blue-700 hover:bg-blue-800 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-xl text-xs font-semibold shadow-sm transition-colors cursor-pointer"
+          >
+            <FileText className="w-3.5 h-3.5" /> Unduh Word (.doc)
           </button>
         </div>
       </div>

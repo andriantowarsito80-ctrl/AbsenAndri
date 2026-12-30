@@ -1612,6 +1612,7 @@ export default function App() {
               {activeTab === 2 && (
                 <LiveReportTab 
                   records={records} 
+                  profile={profile}
                   onClearAllRecords={userRole === "admin" ? handleClearAllRecords : undefined} 
                   onDeleteRecordsByDate={userRole === "admin" ? handleDeleteRecordsByDate : undefined}
                 />
