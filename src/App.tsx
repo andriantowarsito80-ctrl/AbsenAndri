@@ -485,15 +485,53 @@ export default function App() {
     }
   };
 
-  // Human voice notification using Web Speech Synthesis API
-  const speakText = (text: string) => {
-    try {
-      if (!window.speechSynthesis) {
-        console.warn("Speech Synthesis tidak didukung di browser ini.");
-        return;
+  // Refs for stable Web Speech Synthesis on IFP / Android Chromium browsers
+  const speechTimerRef = useRef<number | null>(null);
+  const activeUtteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
+  const cachedVoicesRef = useRef<SpeechSynthesisVoice[]>([]);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    const synth = window.speechSynthesis;
+    const loadVoices = () => {
+      try {
+        const list = synth.getVoices();
+        if (list && list.length > 0) {
+          cachedVoicesRef.current = list;
+        }
+      } catch {
+        // Ignore browser voice query errors
       }
-      // Cancel previous speaking to prevent queues stacking up on fast scans
-      window.speechSynthesis.cancel();
+    };
+    loadVoices();
+    if (typeof synth.addEventListener === "function") {
+      synth.addEventListener("voiceschanged", loadVoices);
+      return () => synth.removeEventListener("voiceschanged", loadVoices);
+    }
+    const prevHandler = synth.onvoiceschanged;
+    synth.onvoiceschanged = loadVoices;
+    return () => {
+      synth.onvoiceschanged = prevHandler;
+    };
+  }, []);
+
+  // Human voice notification using Web Speech Synthesis API (IFP / Android safe)
+  const speakText = (text: string): boolean => {
+    try {
+      if (
+        typeof window === "undefined" ||
+        !("speechSynthesis" in window) ||
+        typeof SpeechSynthesisUtterance === "undefined"
+      ) {
+        console.warn("Speech Synthesis tidak didukung di browser ini.");
+        return false;
+      }
+
+      const synth = window.speechSynthesis;
+      if (speechTimerRef.current !== null) {
+        window.clearTimeout(speechTimerRef.current);
+        speechTimerRef.current = null;
+      }
 
       // Normalisasi fonetik agar kata seperti SIMANJA dibaca utuh sebagai satu kata, bukan dieja huruf satu per satu
       const spokenText = text
@@ -504,20 +542,94 @@ export default function App() {
 
       const utterance = new SpeechSynthesisUtterance(spokenText);
       utterance.lang = "id-ID"; // Set to Indonesian
-      utterance.rate = 1.05;     // Slightly faster than standard for natural flow
-      utterance.pitch = 1.0;    // Standard pitch
+      utterance.rate = 1.0;     // Clear flow on IFP / classroom speakers
+      utterance.pitch = 1.0;
+      utterance.volume = 1.0;
 
-      // Try to select an Indonesian voice
-      const voices = window.speechSynthesis.getVoices();
-      const idVoice = voices.find(v => v.lang === "id-ID" || v.lang.startsWith("id-") || v.lang.startsWith("id_"));
+      // Pick Indonesian voice if available (using cached voices for Android/IFP)
+      const liveVoices = synth.getVoices();
+      const voices = liveVoices && liveVoices.length > 0 ? liveVoices : cachedVoicesRef.current;
+      if (liveVoices && liveVoices.length > 0) {
+        cachedVoicesRef.current = liveVoices;
+      }
+      const idVoice = voices.find((v) => {
+        const lang = (v.lang || "").toLowerCase();
+        const name = (v.name || "").toLowerCase();
+        return lang === "id-id" || lang.startsWith("id-") || lang.startsWith("id_") || name.includes("indonesia");
+      });
       if (idVoice) {
         utterance.voice = idVoice;
       }
-      
-      window.speechSynthesis.speak(utterance);
+
+      // Hold reference so Android WebView does not garbage-collect mid-speech
+      activeUtteranceRef.current = utterance;
+      utterance.onend = () => {
+        if (activeUtteranceRef.current === utterance) activeUtteranceRef.current = null;
+      };
+      utterance.onerror = () => {
+        if (activeUtteranceRef.current === utterance) activeUtteranceRef.current = null;
+      };
+
+      const startSpeak = () => {
+        try {
+          if (synth.paused) synth.resume();
+          synth.speak(utterance);
+        } catch (err) {
+          console.warn("Gagal memulai utterance Text-To-Speech:", err);
+        }
+      };
+
+      // Avoid synchronous cancel()+speak() race bug on Android Chromium / IFP WebView
+      if (synth.speaking || synth.pending) {
+        synth.cancel();
+        speechTimerRef.current = window.setTimeout(() => {
+          speechTimerRef.current = null;
+          startSpeak();
+        }, 80);
+      } else {
+        startSpeak();
+      }
+      return true;
     } catch (e) {
       console.warn("Gagal menjalankan Text-To-Speech:", e);
+      return false;
     }
+  };
+
+  const handleTestVoice = () => {
+    const supported = speakText("Tes notifikasi suara SIMANJA berhasil. Suara aktif dan siap digunakan.");
+    const liveVoices = typeof window !== "undefined" && "speechSynthesis" in window ? window.speechSynthesis.getVoices() : [];
+    const voices = liveVoices && liveVoices.length > 0 ? liveVoices : cachedVoicesRef.current;
+    const hasIdVoice = voices.some((v) => {
+      const lang = (v.lang || "").toLowerCase();
+      const name = (v.name || "").toLowerCase();
+      return lang === "id-id" || lang.startsWith("id-") || lang.startsWith("id_") || name.includes("indonesia");
+    });
+
+    if (!supported) {
+      playAppSound("error");
+      setGlobalToast({
+        show: true,
+        type: "error",
+        title: "FITUR SUARA TIDAK DIDUKUNG",
+        message: "Browser di perangkat ini tidak mendukung Text-to-Speech. Disarankan menggunakan Google Chrome terbaru.",
+      });
+    } else if (voices.length === 0 || !hasIdVoice) {
+      setGlobalToast({
+        show: true,
+        type: "info",
+        title: "TES SUARA DIJALANKAN",
+        message: "Jika suara tidak terdengar di IFP, pastikan Speech Services by Google dan paket suara Bahasa Indonesia aktif serta volume media tidak bisu.",
+      });
+    } else {
+      setGlobalToast({
+        show: true,
+        type: "success",
+        title: "TES SUARA AKTIF",
+        message: "Suara Bahasa Indonesia berhasil dipicu. Pastikan volume media perangkat sudah cukup.",
+      });
+    }
+    setTimeout(() => setGlobalToast(null), 5000);
   };
 
 
@@ -1681,6 +1793,7 @@ export default function App() {
                   onTriggerAttendance={triggerAttendance} 
                   isOnline={isOnline}
                   holidayRanges={profile.holidayRanges}
+                  onTestVoice={handleTestVoice}
                 />
               )}
 

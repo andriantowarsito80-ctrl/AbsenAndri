@@ -52,14 +52,27 @@ export default function LoginScreen({
       await signInWithGoogle();
     } catch (err: any) {
       const code = String(err?.code || "");
+      const currentHost = typeof window !== "undefined" ? window.location.hostname : "";
       if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request") {
         setError("Jendela login Google ditutup sebelum selesai.");
       } else if (code === "auth/popup-blocked") {
         setError("Popup login diblokir oleh peramban. Izinkan popup untuk melanjutkan.");
       } else if (code === "auth/network-request-failed") {
         setError("Koneksi internet bermasalah. Pastikan perangkat terhubung ke internet.");
+      } else if (code === "auth/unauthorized-domain") {
+        setError(
+          `Domain "${currentHost}" belum diizinkan di Firebase Authentication. Tambahkan "${currentHost}" pada menu Authentication → Settings → Authorized domains di Firebase Console.`
+        );
+      } else if (code === "auth/operation-not-allowed") {
+        setError("Login Google belum diaktifkan pada proyek Firebase Anda. Aktifkan provider Google di Firebase Console.");
+      } else if (code === "auth/invalid-api-key") {
+        setError("Konfigurasi API key Firebase tidak valid atau diblokir untuk domain ini.");
       } else {
-        setError("Gagal masuk menggunakan akun Google. Silakan coba kembali.");
+        setError(
+          code
+            ? `Gagal masuk menggunakan akun Google (${code}). Silakan coba kembali.`
+            : "Gagal masuk menggunakan akun Google. Silakan coba kembali."
+        );
       }
       console.error("Google Sign-In Error:", err);
     } finally {

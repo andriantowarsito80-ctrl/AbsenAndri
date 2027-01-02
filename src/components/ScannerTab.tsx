@@ -15,6 +15,7 @@ interface ScannerTabProps {
   onTriggerAttendance: (nis: string) => { success: boolean; msg: string; label?: string } | null;
   isOnline?: boolean;
   holidayRanges?: HolidayRange[];
+  onTestVoice?: () => void;
 }
 
 export default function ScannerTab({
@@ -23,6 +24,7 @@ export default function ScannerTab({
   onTriggerAttendance,
   isOnline = true,
   holidayRanges = [],
+  onTestVoice,
 }: ScannerTabProps) {
   const [cameras, setCameras] = useState<Array<{ id: string; label: string }>>([]);
   const [selectedCameraId, setSelectedCameraId] = useState<string>("");
@@ -255,11 +257,24 @@ export default function ScannerTab({
           <h2 className="text-xl font-bold text-slate-800">Pemindai QR Code Absensi (Kamera &amp; USB)</h2>
           <p className="text-xs text-slate-500">Pindai kode QR siswa menggunakan kamera perangkat depan/belakang serta mendukung penggunaan pemindai USB global otomatis.</p>
         </div>
-        {holidayLock.isLocked && (
-          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-rose-100 border border-rose-200 text-rose-700 text-[11px] font-black uppercase tracking-wider shrink-0 self-start sm:self-center">
-            <Lock className="w-3.5 h-3.5" /> Scanner Terkunci
-          </span>
-        )}
+        <div className="flex items-center gap-2 shrink-0 self-start sm:self-center">
+          {onTestVoice && (
+            <button
+              id="btn-test-voice-scanner"
+              type="button"
+              onClick={onTestVoice}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white hover:bg-blue-50 border border-slate-200 hover:border-blue-300 text-slate-700 hover:text-blue-700 text-[11px] font-bold shadow-2xs transition-colors cursor-pointer"
+              title="Uji dan aktifkan notifikasi suara Bahasa Indonesia pada perangkat ini"
+            >
+              <Volume2 className="w-3.5 h-3.5" /> Tes Suara
+            </button>
+          )}
+          {holidayLock.isLocked && (
+            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-rose-100 border border-rose-200 text-rose-700 text-[11px] font-black uppercase tracking-wider shrink-0">
+              <Lock className="w-3.5 h-3.5" /> Scanner Terkunci
+            </span>
+          )}
+        </div>
       </div>
 
       {/* Prominent Holiday / Weekend Lock Banner */}
